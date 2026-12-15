@@ -19,7 +19,8 @@ from ..common.utils import write_json
 from .deepseek import VLM, build_train_inputs
 
 # A training example: (prompt content with <image_placeholder>s, list[PIL.Image], answer, add_eos)
-Example = tuple[str, list, str, bool]
+# optionally followed by a history of earlier (user, assistant) turns (loss on the last answer only).
+Example = tuple  # (str, list, str, bool[, list[tuple[str, str]]])
 
 
 @dataclass
@@ -114,8 +115,10 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
     elif cfg.resume:
         print(f"[resume] no {state_f}, starting from scratch", flush=True)
     for epoch in range(start_epoch, cfg.epochs):
-        for content, images, answer, add_eos in examples_for_epoch(epoch):
-            batch, labels = build_train_inputs(vlm, content, images, answer, add_eos)
+        for ex in examples_for_epoch(epoch):
+            content, images, answer, add_eos = ex[:4]
+            history = ex[4] if len(ex) > 4 else ()
+            batch, labels = build_train_inputs(vlm, content, images, answer, add_eos, history)
             with torch.autocast("cuda", dtype=torch.float16, enabled=torch.cuda.is_available()):
                 loss_full, acc = answer_loss(core, batch, labels)
                 loss = loss_full / cfg.grad_accum

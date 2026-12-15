@@ -100,6 +100,48 @@ class Provenance(unittest.TestCase):
         json.dumps(info)
 
 
+class DriveLMSafeAutoProtocol(unittest.TestCase):
+    QA = {"perception": [{"Q": "What are the important objects?", "A": "a car"}],
+          "planning": [{"Q": "In this scenario, what are safe actions to take for the ego vehicle?",
+                        "A": "Keep going."},
+                       {"Q": "What is the priority?", "A": "x"}],
+          "behavior": [{"Q": "Predict the behavior of the ego vehicle. A. a B. b", "A": "A"}]}
+
+    def test_safeauto_qa_order(self):
+        from mmllm_ads.experiments.drivelm import data as D
+        qa = D.safeauto_qa(self.QA)
+        self.assertEqual([t for t, _, _ in qa], ["planning", "behavior"])
+        self.assertEqual(qa[0][2], "Keep going.")
+
+    def test_prior_questions(self):
+        from mmllm_ads.experiments.drivelm import data as D
+        e = {"conversations": [
+            {"from": "human", "value": "Following multi-view images record the driving scenario: "
+                                       "CAM_FRONT: <image>\nIn this scenario, what are safe actions to take?"},
+            {"from": "gpt", "value": ""},
+            {"from": "human", "value": "Predict the behavior of the ego vehicle. Please select ..."},
+            {"from": "gpt", "value": ""},
+            {"from": "human", "value": "Predict the position of the ego vehicle."},
+            {"from": "gpt", "value": ""}]}
+        self.assertEqual(D.safeauto_prior_questions(e), ["In this scenario, what are safe actions to take?"])
+        self.assertEqual(D.safeauto_prior_questions({"conversations": e["conversations"][2:]}), [])
+        self.assertEqual(D.safeauto_prior_questions(None), [])
+
+    def test_load_train_future_filter(self):
+        from mmllm_ads.experiments.drivelm import data as D
+        with tempfile.TemporaryDirectory() as d:
+            info = Path(d, "DriveLM_train", "info")
+            info.mkdir(parents=True)
+            for i, n in enumerate((7, 5)):
+                info.joinpath(f"{i}.json").write_text(json.dumps(
+                    {"scene_token": "s", "sample_token": str(i), "images": [], "QA": self.QA,
+                     "future_info": {"positions": [[0, 0]] * n}}))
+            fr = D.load_train(Path(d))
+        self.assertEqual([f["full_future"] for f in fr], [True, False])
+        self.assertEqual(len(fr[0]["qa"]), 4)
+        self.assertEqual(len(fr[0]["qa_safeauto"]), 2)
+
+
 class LlavaPoller(unittest.TestCase):
     def test_poller_tracks_peak_off_thread(self):
         try:

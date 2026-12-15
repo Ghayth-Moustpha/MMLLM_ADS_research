@@ -24,6 +24,8 @@ ANSWERS_FILE = DRIVELM_DIR / "drivelm_val_answers.json"
 # SafeAuto scores only the ids in its val conversation file (685 key-frames that have a full
 # 6-step future trajectory); evaluate_drivelm.py skips everything else.
 SAFEAUTO_VAL_CONV = DRIVELM_DIR / "conversation_drivelm_val.json"
+SAFE_ACTIONS_KEY = "what are safe actions"
+SAFEAUTO_PREDICT_LEN = 6  # SafeAuto drops frames without a 6-step future trajectory
 
 
 @lru_cache(maxsize=None)
@@ -58,8 +60,38 @@ def load_train(root: Path = DRIVELM_DIR) -> list[dict]:
     for p in sorted(info_root.glob("*.json")):
         info = json.loads(p.read_text())
         qa = [(t, q["Q"], q["A"]) for t in info["QA"] for q in info["QA"][t] if q.get("A")]
-        out.append({"key": f"{info['scene_token']}_{info['sample_token']}", "images": info["images"], "qa": qa})
+        fut = (info.get("future_info") or {}).get("positions") or []
+        out.append({"key": f"{info['scene_token']}_{info['sample_token']}", "images": info["images"], "qa": qa,
+                    "qa_safeauto": safeauto_qa(info["QA"]),
+                    "full_future": len(fut[1:SAFEAUTO_PREDICT_LEN + 1]) == SAFEAUTO_PREDICT_LEN})
     return out
+
+
+def safeauto_qa(qa_data: dict) -> list[tuple[str, str, str]]:
+    """SafeAuto create_conversation_drivelm.get_qa_pair: the 'what are safe actions' QA(s) of any
+    type, then the behaviour QA(s), in that order (empty answers dropped)."""
+    safe = [(t, q["Q"], q["A"]) for t in qa_data for q in qa_data[t] if SAFE_ACTIONS_KEY in q["Q"].lower()]
+    beh = [("behavior", q["Q"], q["A"]) for q in qa_data.get("behavior", [])]
+    return [x for x in safe + beh if x[2]]
+
+
+def safeauto_val_conversations(conv: Path = SAFEAUTO_VAL_CONV) -> dict[str, dict]:
+    return {e["id"]: e for e in json.loads(Path(conv).read_text())}
+
+
+def safeauto_prior_questions(entry: dict | None) -> list[str]:
+    """Questions SafeAuto's eval_custom_predsig_drivelm.py asks *before* the behaviour question
+    in the same conversation (normally the 'safe actions' question). The camera preamble of the
+    first turn is stripped; it is rebuilt by prompt() with DeepSeek-VL placeholders."""
+    if not entry:
+        return []
+    qs = [c["value"] for c in entry["conversations"][::2]]
+    out = []
+    for q in qs:
+        if BEHAVIOR_KEY.lower() in q.lower():
+            return out
+        out.append(q.split("\n")[-1].strip())
+    return []  # no behaviour turn: nothing to prepend
 
 
 def safeauto_val_ids(conv: Path = SAFEAUTO_VAL_CONV) -> set[str]:
