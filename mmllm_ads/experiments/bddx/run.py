@@ -16,7 +16,7 @@ from collections import Counter
 
 from ...common.paths import CHECKPOINTS, PROCESSED, RESULTS
 from ...common.stats import majority_vote, summary
-from ...common.utils import Meter, read_jsonl, seed_everything, write_json, write_jsonl
+from ...common.utils import Meter, read_jsonl, run_info, seed_everything, write_json, write_jsonl
 from .data import LETTERS, parse_letter, shuffle_options
 from .frames import all_pairs
 from .prompts import OPEN_PROMPTS, mcq_prompt, open_prompt
@@ -103,7 +103,9 @@ def cmd_eval(a):
 
     rows, res = run_mcq(predict, recs, frames, mode, retrieval)
     res.update(setting=a.setting, thesis_accuracy_pct=thesis, frames=frames, mode=mode,
-               retrieval=retrieval, efficiency=meter.report())
+               retrieval=retrieval, efficiency=meter.report(), bits=a.bits,
+               adapter=a.adapter if need_adapter else None, seed=a.seed, max_new_tokens=a.max_new_tokens)
+    res.update(run_info(a))
     out = RESULTS / "bddx" / (a.setting + (f"_limit{a.limit}" if a.limit else ""))
     write_jsonl(out / "predictions.jsonl", rows)
     write_json(out / "metrics.json", res)
@@ -155,7 +157,8 @@ def cmd_open(a):
             print(f"[{n}/{len(recs)}] {r['action']!r} -> {text!r}", flush=True)
     res = caption_metrics([x["pred"] for x in rows], [x["ref"] for x in rows])
     res.update(variant=a.variant, n_frames=a.n_frames, retrieval=a.retrieval, n=len(rows),
-               efficiency=meter.report())
+               efficiency=meter.report(), bits=a.bits, seed=a.seed, max_new_tokens=48)
+    res.update(run_info(a))
     tag = f"open_{a.variant}_{a.n_frames}f" + ("_rag" if a.retrieval else "") + (f"_limit{a.limit}" if a.limit else "")
     write_jsonl(RESULTS / "bddx" / tag / "predictions.jsonl", rows)
     write_json(RESULTS / "bddx" / tag / "metrics.json", res)

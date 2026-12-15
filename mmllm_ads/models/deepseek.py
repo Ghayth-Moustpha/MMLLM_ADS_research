@@ -128,6 +128,8 @@ def add_lora(vlm: VLM, r: int = 8, alpha: int = 16, dropout: float = 0.05) -> VL
             p.data = p.data.float()
     trainable = sum(p.numel() for p in vlm.model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in vlm.model.parameters())
+    vlm.lora_info = {"r": r, "alpha": alpha, "dropout": dropout, "targets": list(LORA_TARGETS),
+                     "trainable": trainable, "expected_trainable": EXPECTED_TRAINABLE}
     print(f"[lora] trainable={trainable:,} / {total:,} ({100 * trainable / total:.2f}%)"
           f"  (thesis: {EXPECTED_TRAINABLE:,})")
     return vlm

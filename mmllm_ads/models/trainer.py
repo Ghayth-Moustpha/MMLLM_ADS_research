@@ -167,7 +167,7 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
     model.save_pretrained(out / "final")
     summary = {"config": asdict(cfg), "updates": update, "examples_seen": step,
                "train_time_s": time.time() - t0, "history": history,
-               "peak_vram_gb": _peak(prev_peak)}
+               "peak_vram_gb": _peak(prev_peak), "lora": getattr(vlm, "lora_info", None)}
     write_json(out / "train_log.json", summary)
     model.eval()
     return summary

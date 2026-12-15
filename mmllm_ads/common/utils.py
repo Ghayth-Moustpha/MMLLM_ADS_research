@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import time
 from contextlib import contextmanager
@@ -80,3 +81,19 @@ class Meter:
             out["peak_vram_allocated_gb"] = torch.cuda.max_memory_allocated() / 1024**3
             out["peak_vram_reserved_gb"] = torch.cuda.max_memory_reserved() / 1024**3
         return out
+
+
+def run_info(args) -> dict:
+    """Provenance recorded in every metrics.json: CLI args, system-prompt toggle, GPU name."""
+    gpu = None
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            gpu = torch.cuda.get_device_name(0)
+    except ImportError:
+        pass
+    return {"args": {k: (v if isinstance(v, (int, float, bool, type(None))) else str(v))
+                     for k, v in vars(args).items()},
+            "system_prompt": not os.environ.get("MMLLM_ADS_NO_SYSTEM_PROMPT"),
+            "gpu": gpu}
