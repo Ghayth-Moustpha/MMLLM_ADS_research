@@ -192,12 +192,29 @@ def generate(vlm: VLM, content: str, images, max_new_tokens: int = 32) -> str:
     _ensure_causal_mask(core.language_model.model, batch.input_ids.shape[1] + max_new_tokens)
     emb = core.prepare_inputs_embeds(**batch)
     tok = vlm.tokenizer
-    out = core.language_model.generate(
-        inputs_embeds=emb, attention_mask=batch.attention_mask,
-        pad_token_id=tok.eos_token_id, bos_token_id=tok.bos_token_id, eos_token_id=tok.eos_token_id,
-        max_new_tokens=max_new_tokens, do_sample=False, use_cache=True,
-    )
-    return tok.decode(out[0].cpu().tolist(), skip_special_tokens=True).strip()
+    # Manual greedy decoding, identical to language_model.generate(do_sample=False) for batch 1
+    # without padding (position ids = cache positions). LlamaForCausalLM.forward in 4.38 would
+    # project *every* prefill position through lm_head and copy it to fp32 (~2.2 GB transient
+    # for a 6-view DriveLM prompt); here only the last position is projected, as in answer_loss.
+    lm = core.language_model
+    am = batch.attention_mask
+    out = lm.model(inputs_embeds=emb, attention_mask=am, use_cache=True)
+    del emb
+    past = out.past_key_values
+    next_id = lm.lm_head(out[0][:, -1:]).float().argmax(-1)  # (1, 1)
+    ids = []
+    for _ in range(max_new_tokens):
+        t = next_id.item()
+        if t == tok.eos_token_id:
+            break
+        ids.append(t)
+        if len(ids) == max_new_tokens:
+            break
+        am = torch.cat([am, am.new_ones((am.shape[0], 1))], dim=1)
+        out = lm.model(input_ids=next_id, attention_mask=am, past_key_values=past, use_cache=True)
+        past = out.past_key_values
+        next_id = lm.lm_head(out[0][:, -1:]).float().argmax(-1)
+    return tok.decode(ids, skip_special_tokens=True).strip()
 
 
 def image_placeholders(n: int, sep: str = "") -> str:

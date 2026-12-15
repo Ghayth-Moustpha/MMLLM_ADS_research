@@ -126,4 +126,4 @@ No packages were installed and no data was downloaded while writing this repo. T
 * The LoRA trainable-parameter count (7,569,408) matches the thesis.
 * API usage was checked against the pinned transformers 4.38.2, peft 0.10.0 and DeepSeek-VL sources.
 
-GPU code paths (model loading, training, generation) have **not** been executed. Run `bash scripts/smoke_test.sh` first.
+GPU code paths (model loading, training, generation) have **not** been executed. `deepseek.generate()` uses a manual greedy loop (only the last prefill position goes through `lm_head`, to keep 6-view DriveLM prompts inside 6 GB); it should give the same text as `language_model.generate(do_sample=False)`, which is worth spot-checking on a few GTSRB images. Run `bash scripts/smoke_test.sh` first.
