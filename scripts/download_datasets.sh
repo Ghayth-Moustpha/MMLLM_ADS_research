@@ -9,6 +9,8 @@ cd "$(dirname "$0")/.."
 [ -f .env ] && set -a && . ./.env && set +a
 if command -v uv >/dev/null 2>&1; then
   RUN=(uv run --quiet python -m mmllm_ads.data.download)
+elif [ -x .venv/bin/python ]; then
+  RUN=(.venv/bin/python -m mmllm_ads.data.download)
 else
   RUN=(python3 -m mmllm_ads.data.download)
 fi
