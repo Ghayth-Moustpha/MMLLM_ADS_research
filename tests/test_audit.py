@@ -39,5 +39,19 @@ class GtsrbHeadline(unittest.TestCase):
         self.assertEqual(s[G.CLASS_NAMES[29]], "0/1")
 
 
+class LlavaPoller(unittest.TestCase):
+    def test_poller_tracks_peak_off_thread(self):
+        try:
+            from mmllm_ads.experiments.bddx.llava_baseline import GpuMemPoller
+        except ImportError as e:  # requests not installed on this machine
+            self.skipTest(str(e))
+        vals = iter([1.0, 3.5, None, 2.0] + [0.5] * 1000)
+        with GpuMemPoller(interval_s=0.001, probe=lambda: next(vals)) as p:
+            import time
+            time.sleep(0.05)
+        self.assertEqual(p.peak, 3.5)
+        self.assertFalse(p._t.is_alive())
+
+
 if __name__ == "__main__":
     unittest.main()
