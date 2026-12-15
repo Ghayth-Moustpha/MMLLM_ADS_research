@@ -145,12 +145,17 @@ SYSTEM_PROMPT = (
 )
 
 
-def chat_prompt(content: str) -> str:
-    """deepseek sft template: '<system>\\n\\nUser: ...\\n\\nAssistant:'."""
+def chat_prompt(content: str, history=()) -> str:
+    """deepseek sft template: '<system>\\n\\nUser: ...\\n\\nAssistant:'.
+
+    history: earlier (user, assistant) turns, rendered as upstream SeparatorStyle.DeepSeek does:
+    'User: q1\\n\\nAssistant: a1<eos>User: q2\\n\\nAssistant:'.
+    """
     import os
 
     sys_p = "" if os.environ.get("MMLLM_ADS_NO_SYSTEM_PROMPT") else SYSTEM_PROMPT + "\n\n"
-    return f"{sys_p}User: {content.strip()}\n\nAssistant:"
+    prev = "".join(f"User: {u.strip()}\n\nAssistant: {a.strip()}{EOS_TEXT}" for u, a in history)
+    return f"{sys_p}{prev}User: {content.strip()}\n\nAssistant:"
 
 
 def _process(vlm: VLM, text: str, images):
@@ -158,12 +163,12 @@ def _process(vlm: VLM, text: str, images):
     return out.to(vlm.device, dtype=torch.float16)
 
 
-def build_train_inputs(vlm: VLM, content: str, images, answer: str, add_eos: bool = True):
+def build_train_inputs(vlm: VLM, content: str, images, answer: str, add_eos: bool = True, history=()):
     """Returns processor outputs + labels with loss restricted to the answer tokens.
 
     add_eos=False reproduces the BDD-X-MCQ objective (loss on the answer letter only).
     """
-    prompt = chat_prompt(content)
+    prompt = chat_prompt(content, history)
     full = f"{prompt} {answer}" + (EOS_TEXT if add_eos else "")
     batch = _process(vlm, full, images)
     ids = batch.input_ids
@@ -188,8 +193,8 @@ def build_train_inputs(vlm: VLM, content: str, images, answer: str, add_eos: boo
 
 
 @torch.no_grad()
-def generate(vlm: VLM, content: str, images, max_new_tokens: int = 32) -> str:
-    batch = _process(vlm, chat_prompt(content), images)
+def generate(vlm: VLM, content: str, images, max_new_tokens: int = 32, history=()) -> str:
+    batch = _process(vlm, chat_prompt(content, history), images)
     core = vlm.core
     _ensure_causal_mask(core.language_model.model, batch.input_ids.shape[1] + max_new_tokens)
     emb = core.prepare_inputs_embeds(**batch)

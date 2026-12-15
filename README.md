@@ -63,6 +63,7 @@ The experiment scripts are idempotent: a step is skipped when its `metrics.json`
 * 4-bit model; QLoRA on the LM only (r=8, α=16, dropout 0.05); vision frozen. Batch 1 with gradient accumulation, AdamW.
 * Input: the 6 nuScenes camera views. Evaluation: the behaviour question (4 options, 25% chance) from `drivelm_val_answers.json`. By default it is scored on **the 685 key-frames SafeAuto's `evaluate_drivelm.py` actually scores** (`--subset safeauto`, using its `conversation_drivelm_val.json`); `--subset all` scores all 799.
 * Reports SafeAuto accuracy (unparsable answers skipped), strict accuracy (unparsable counted wrong), and speed and steering sub-accuracies.
+* `--protocol safeauto` (optional) follows SafeAuto's conversations, as thesis L9584-9586 says it did: training uses only the safe-actions and behaviour turns of the frames with a 6-step future (SafeAuto `get_qa_pair`), and evaluation asks the safe-actions question first and the behaviour question as the second turn of the same chat (SafeAuto `eval_custom_predsig_drivelm.py`). Results go to `results/drivelm/<setting>_safeauto/` and the adapter to `checkpoints/drivelm_safeauto_qlora/`.
 
 ## 3. Assumptions where the thesis is not explicit
 
@@ -76,6 +77,7 @@ The experiment scripts are idempotent: a step is skipped when its `metrics.json`
 | ViT-B/16 hyper-parameters | `google/vit-base-patch16-224`, 3 epochs, LR 5e-5, batch 32 |
 | ViT-B/16 inference precision | fp32 (`--eval-dtype`, default fp32): the thesis's 0.36 GB matches fp32 ViT-B weights (86M x 4 B). Optimizer state and gradients are freed before measuring |
 | DriveLM epochs and QA sampling | 3 epochs, ≤8 QA pairs per key-frame per epoch (the behaviour question always included), gradient accumulation 8 |
+| DriveLM question protocol | Default `--protocol single`: behaviour question asked alone; training on ≤8 QA of all types. This conflicts with thesis L9584-9586 ("SafeAuto default setup for preparing and evaluating questions") but matches its 4,072 training frames and its remarks on perception questions. `--protocol safeauto` reproduces SafeAuto's 2-turn conversation (safe actions → behaviour, 64 tokens for the model's own safe-actions answer; the motion-prediction turn is not used) |
 | Open-ended (Table 12): single frame for the 1-frame rows | highest sensor-score frame among the 16 uniform samples |
 | Open-ended: `p_natural` / `p_best_native` text | thesis names them only ("long question", "detailed instructions"); wording in `bddx/prompts.py` |
 | Open-ended retrieval similarity functions | cosine on the 192-d colour signature, Jaccard on action words (weights 0.7 / 0.3 as in the thesis) |

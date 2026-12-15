@@ -8,6 +8,10 @@ Metric: high-level behaviour accuracy (SafeAuto protocol, <=799 val questions, c
 Thesis: zero-shot "very low", language-only QLoRA ~0.26.
 Unspecified in the thesis (our defaults): epochs=3, <=8 QA pairs per key-frame per epoch
 (the behaviour question always included), all 6 cameras.
+
+--protocol safeauto follows SafeAuto's conversations instead (thesis L9584: "SafeAuto default
+setup"): train on the safe-actions + behaviour turns of frames with a 6-step future, and at
+eval ask the safe-actions question first, then the behaviour question in the same chat.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from ...common.paths import CHECKPOINTS, RESULTS
 from ...common.stats import summary
 from ...common.utils import Meter, run_info, seed_everything, write_json, write_jsonl
 from .data import (CAMS, get_option, load_train, load_val_behavior, parse_option_letter, prompt,
-                   resolve_images, split_speed_course)
+                   resolve_images, safeauto_prior_questions, safeauto_val_conversations, split_speed_course)
 
 
 def _imgs(paths, size: int | None):
@@ -33,8 +37,11 @@ def cmd_train(a):
     from ...models import deepseek
     from ...models.trainer import TrainConfig, train
 
-    frames = load_train()[: a.limit or None]
-    print(f"[drivelm] train key-frames: {len(frames)} (thesis: 4,072)")
+    frames = load_train()
+    if a.protocol == "safeauto":  # SafeAuto keeps only frames with a full 6-step future
+        frames = [f for f in frames if f["full_future"] and f["qa_safeauto"]]
+    frames = frames[: a.limit or None]
+    print(f"[drivelm] train key-frames: {len(frames)} (thesis: 4,072; SafeAuto conversations: 3,447)")
     vlm = deepseek.add_lora(deepseek.load(bits=a.bits, gradient_checkpointing=True))
     types = set(a.qa_types)
 
@@ -43,6 +50,14 @@ def cmd_train(a):
         order = frames[:]
         rng.shuffle(order)
         for fr in order:
+            if a.protocol == "safeauto":  # SafeAuto conversation: safe actions -> behaviour
+                imgs = _imgs(resolve_images(fr["images"], a.cams), a.image_size)
+                hist = []
+                for _, q, ans in fr["qa_safeauto"]:
+                    c = q if hist else prompt(q, a.cams)
+                    yield c, imgs, ans, True, list(hist)
+                    hist.append((c, ans))
+                continue
             qa = [x for x in fr["qa"] if x[0] in types]
             beh = [x for x in qa if x[0] == "behavior"]
             rest = [x for x in qa if x[0] != "behavior"]
@@ -52,7 +67,10 @@ def cmd_train(a):
             for _, q, ans in pick:
                 yield prompt(q, a.cams), imgs, ans, True
 
-    n = sum(min(a.max_qa_per_frame, len([x for x in f["qa"] if x[0] in types])) for f in frames)
+    if a.protocol == "safeauto":
+        n = sum(len(f["qa_safeauto"]) for f in frames)
+    else:
+        n = sum(min(a.max_qa_per_frame, len([x for x in f["qa"] if x[0] in types])) for f in frames)
     cfg = TrainConfig(out_dir=str(a.out), epochs=a.epochs, lr=a.lr, grad_accum=a.grad_accum,
                       max_steps=a.max_steps, seed=a.seed, resume=a.resume)
     train(vlm, epoch_iter, n, cfg)
@@ -64,13 +82,20 @@ def cmd_eval(a):
     items = load_val_behavior(subset=a.subset)[: a.limit or None]
     print(f"[drivelm] val behaviour questions: {len(items)} (subset={a.subset}; SafeAuto: 685, all: 799)")
     vlm = deepseek.load(bits=a.bits, adapter=a.adapter)
+    convs = safeauto_val_conversations() if a.protocol == "safeauto" else {}
     meter, rows = Meter(), []
     for n, it in enumerate(items):
         imgs = _imgs(resolve_images(it["images"], a.cams), a.image_size)
-        with meter.time():
-            ans = deepseek.generate(vlm, prompt(it["Q"], a.cams), imgs, max_new_tokens=a.max_new_tokens)
+        hist = []
+        with meter.time():  # per key-frame, incl. the earlier turns of the SafeAuto conversation
+            for q in safeauto_prior_questions(convs.get(it["key"])):
+                c = q if hist else prompt(q, a.cams)
+                hist.append((c, deepseek.generate(vlm, c, imgs, max_new_tokens=a.prior_max_new_tokens,
+                                                  history=hist)))
+            c = it["Q"] if hist else prompt(it["Q"], a.cams)
+            ans = deepseek.generate(vlm, c, imgs, max_new_tokens=a.max_new_tokens, history=hist)
         rows.append({"key": it["key"], "gt": it["A"], "answer": ans, "pred": parse_option_letter(ans),
-                     "question": it["Q"]})
+                     "question": it["Q"], "prior_turns": [x[1] for x in hist]})
         if n % 100 == 0:
             print(f"[{n}/{len(items)}] gt={it['A']} ans={ans!r}", flush=True)
 
@@ -89,10 +114,12 @@ def cmd_eval(a):
         "speed_acc": sp / len(parsed) if parsed else 0.0,
         "steering_acc": co / len(parsed) if parsed else 0.0,
         "unparsed": len(rows) - len(parsed),
-        "cams": a.cams, "subset": a.subset, "efficiency": meter.report(), "thesis_qlora_accuracy": 0.26,
+        "cams": a.cams, "subset": a.subset, "protocol": a.protocol, "efficiency": meter.report(),
+        "thesis_qlora_accuracy": 0.26,
     }
     res.update(run_info(a))
-    tag = res["setting"] + ("" if a.subset == "safeauto" else f"_{a.subset}") + (f"_limit{a.limit}" if a.limit else "")
+    tag = (res["setting"] + ("" if a.subset == "safeauto" else f"_{a.subset}")
+           + ("" if a.protocol == "single" else f"_{a.protocol}") + (f"_limit{a.limit}" if a.limit else ""))
     write_jsonl(RESULTS / "drivelm" / tag / "predictions.jsonl", rows)
     write_json(RESULTS / "drivelm" / tag / "metrics.json", res)
     print(res)
@@ -115,10 +142,18 @@ def main():
     p.add_argument("--max-new-tokens", type=int, default=8)
     p.add_argument("--subset", choices=["safeauto", "all"], default="safeauto",
                    help="safeauto = SafeAuto's 685 evaluated key-frames (thesis protocol); all = 799")
+    p.add_argument("--protocol", choices=["single", "safeauto"], default="single",
+                   help="single: behaviour question asked alone, training on <=8 QA of all types; "
+                        "safeauto: SafeAuto conversations (safe-actions turn, then behaviour)")
+    p.add_argument("--prior-max-new-tokens", type=int, default=64,
+                   help="safeauto protocol: tokens for the model's own safe-actions answer")
     p.add_argument("--limit", type=int)
     p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--out", default=CHECKPOINTS / "drivelm_qlora")
+    p.add_argument("--out", default=None, help="default: checkpoints/drivelm_qlora "
+                   "(drivelm_safeauto_qlora with --protocol safeauto)")
     a = p.parse_args()
+    if a.out is None:
+        a.out = CHECKPOINTS / ("drivelm_qlora" if a.protocol == "single" else f"drivelm_{a.protocol}_qlora")
     seed_everything(a.seed)
     {"train": cmd_train, "eval": cmd_eval}[a.cmd](a)
 
