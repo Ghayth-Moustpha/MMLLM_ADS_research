@@ -17,7 +17,7 @@ import random
 
 from ...common.paths import CHECKPOINTS, RESULTS
 from ...common.stats import summary
-from ...common.utils import Meter, seed_everything, write_json, write_jsonl
+from ...common.utils import Meter, run_info, seed_everything, write_json, write_jsonl
 from .data import (CAMS, get_option, load_train, load_val_behavior, parse_option_letter, prompt,
                    resolve_images, split_speed_course)
 
@@ -91,6 +91,7 @@ def cmd_eval(a):
         "unparsed": len(rows) - len(parsed),
         "cams": a.cams, "subset": a.subset, "efficiency": meter.report(), "thesis_qlora_accuracy": 0.26,
     }
+    res.update(run_info(a))
     tag = res["setting"] + ("" if a.subset == "safeauto" else f"_{a.subset}") + (f"_limit{a.limit}" if a.limit else "")
     write_jsonl(RESULTS / "drivelm" / tag / "predictions.jsonl", rows)
     write_json(RESULTS / "drivelm" / tag / "metrics.json", res)

@@ -13,7 +13,7 @@ from collections import Counter
 
 from ...common.paths import CHECKPOINTS, RESULTS
 from ...common.stats import macro_f1, summary
-from ...common.utils import Meter, seed_everything, write_json, write_jsonl
+from ...common.utils import Meter, run_info, seed_everything, write_json, write_jsonl
 from .data import CLASS_NAMES, PROMPT, balanced_subset, match_lenient, match_strict, test_items, train_items
 
 
@@ -55,6 +55,7 @@ def evaluate(args, items, tag: str):
     for mode in ("strict", "lenient"):
         res[f"per_class_{mode}"] = per_class_counts(rows, mode)
     res["efficiency"] = meter.report()
+    res.update(run_info(args))
     out = RESULTS / "gtsrb" / tag
     write_jsonl(out / "predictions.jsonl", rows)
     write_json(out / "metrics.json", res)

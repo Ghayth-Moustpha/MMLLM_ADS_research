@@ -86,6 +86,20 @@ class Report(unittest.TestCase):
         self.assertIn("19.5 h, ~5.4 GB", out)
 
 
+class Provenance(unittest.TestCase):
+    def test_run_info(self):
+        import argparse
+        from mmllm_ads.common.utils import run_info
+        ns = argparse.Namespace(seed=42, bits=8, adapter=None, out=Path("/x"), cams=["A", "B"])
+        with mock.patch.dict("os.environ", {"MMLLM_ADS_NO_SYSTEM_PROMPT": "1"}):
+            info = run_info(ns)
+        self.assertEqual(info["args"]["seed"], 42)
+        self.assertIsNone(info["args"]["adapter"])
+        self.assertEqual(info["args"]["out"], "/x")
+        self.assertFalse(info["system_prompt"])
+        json.dumps(info)
+
+
 class LlavaPoller(unittest.TestCase):
     def test_poller_tracks_peak_off_thread(self):
         try:
