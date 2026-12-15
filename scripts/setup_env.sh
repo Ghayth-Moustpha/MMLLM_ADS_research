@@ -22,5 +22,5 @@ for repo in ["deepseek-ai/deepseek-vl-1.3b-chat", "google/vit-base-patch16-224",
     print("fetching", repo); snapshot_download(repo)
 PY
 fi
-"${PY[@]}" -m mmllm_ads.doctor
+"${PY[@]}" -m mmllm_ads.doctor || echo "(dataset checks fail until scripts/download_datasets.sh has run)"
 echo "LLaVA baseline (optional): install Ollama, then: ollama pull llava:7b-v1.5-q4_0"

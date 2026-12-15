@@ -16,7 +16,7 @@ whose BDD-X / DriveLM releases and evaluation protocol the thesis reuses.
 Linux, NVIDIA GPU with at least 6 GB (the thesis used an RTX 2060 6 GB), CUDA 12 driver, Python 3.10–3.12.
 
 ```bash
-bash scripts/setup_env.sh          # uv sync --extra exp, nltk data, prefetch model weights, then doctor
+bash scripts/setup_env.sh          # uv sync --extra exp, nltk data, prefetch model weights, then doctor (data checks fail until the download)
 bash scripts/download_datasets.sh  # gtsrb + bddx + drivelm -> .data/ (~7.7 GB, resumable)
 python -m mmllm_ads.doctor         # checks packages, GPU and data
 bash scripts/smoke_test.sh         # every pipeline on a few samples (~15 min)
