@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Fast end-to-end check of every pipeline on a handful of samples (~10-20 min on a 6 GB GPU).
-# Run after setup_env.sh and the dataset download. Results go to results/*_limit*/.
+# Run after setup_env.sh and the dataset download. Results go to /tmp/mmllm_smoke/results
+# (kept out of results/ and SUMMARY.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/_py.sh
 S=/tmp/mmllm_smoke; mkdir -p $S
+export MMLLM_ADS_RESULTS=$S/results
 
 echo "== doctor";            "${PY[@]}" -m mmllm_ads.doctor
 echo "== GTSRB zero-shot";   "${PY[@]}" -m mmllm_ads.experiments.gtsrb.run zeroshot --limit 5
