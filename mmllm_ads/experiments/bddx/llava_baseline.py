@@ -12,6 +12,7 @@ import argparse
 import base64
 import io
 import subprocess
+import threading
 
 import requests
 
@@ -34,6 +35,32 @@ def _gpu_mem_gb() -> float | None:
         return None
 
 
+class GpuMemPoller:
+    """Polls nvidia-smi in a background thread so the sampling cost stays out of the timed
+    predict() calls (Ollama runs out of process, so torch cannot see its memory)."""
+
+    def __init__(self, interval_s: float = 1.0, probe=_gpu_mem_gb):
+        self.interval, self.probe, self.peak = interval_s, probe, 0.0
+        self._stop = threading.Event()
+        self._t = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        while True:
+            g = self.probe()
+            if g:
+                self.peak = max(self.peak, g)
+            if self._stop.wait(self.interval):
+                return
+
+    def __enter__(self):
+        self._t.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._stop.set()
+        self._t.join()
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", default="llava:7b-v1.5-q4_0")
@@ -44,21 +71,17 @@ def main():
     a = p.parse_args()
 
     recs = read_jsonl(PROCESSED / "bddx" / "test.jsonl")[: a.limit or None]
-    peak = [0.0]
-
     def predict(content, images):
         r = requests.post(f"{a.host}/api/generate", timeout=600, json={
             "model": a.model, "prompt": content, "images": [_b64(i) for i in images], "stream": False,
             "options": {"temperature": 0, "seed": 42, "num_predict": 4},
         })
         r.raise_for_status()
-        g = _gpu_mem_gb()
-        if g:
-            peak[0] = max(peak[0], g)
         return r.json()["response"]
 
-    rows, res = run_mcq(predict, recs, a.frames, "pairs", not a.no_retrieval, placeholders=False)
-    res.update(model=a.model, thesis_accuracy_pct=49.14, peak_gpu_mem_gb_nvidia_smi=peak[0] or None)
+    with GpuMemPoller() as poller:
+        rows, res = run_mcq(predict, recs, a.frames, "pairs", not a.no_retrieval, placeholders=False)
+    res.update(model=a.model, thesis_accuracy_pct=49.14, peak_gpu_mem_gb_nvidia_smi=poller.peak or None)
     out = RESULTS / "bddx" / ("llava7b_q4_0" + (f"_limit{a.limit}" if a.limit else ""))
     write_jsonl(out / "predictions.jsonl", rows)
     write_json(out / "metrics.json", res)
