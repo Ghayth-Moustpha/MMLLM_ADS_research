@@ -70,6 +70,7 @@ Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adap
 | Minimum gap between selected frames | n_frames / 8 |
 | Training input for BDD-X-MCQ | One random sensor-selected pair per sample per epoch, the same form as at inference |
 | ViT-B/16 hyper-parameters | `google/vit-base-patch16-224`, 3 epochs, LR 5e-5, batch 32 |
+| ViT-B/16 inference precision | fp32 (`--eval-dtype`, default fp32): the thesis's 0.36 GB matches fp32 ViT-B weights (86M x 4 B). Optimizer state and gradients are freed before measuring |
 | DriveLM epochs and QA sampling | 3 epochs, ≤8 QA pairs per key-frame per epoch (the behaviour question always included), gradient accumulation 8 |
 | Open-ended (Table 12): single frame for the 1-frame rows | highest sensor-score frame among the 16 uniform samples |
 | Open-ended: `p_natural` / `p_best_native` text | thesis names them only ("long question", "detailed instructions"); wording in `bddx/prompts.py` |
