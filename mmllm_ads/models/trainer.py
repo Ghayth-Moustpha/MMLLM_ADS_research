@@ -117,8 +117,8 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
     for epoch in range(start_epoch, cfg.epochs):
         for ex in examples_for_epoch(epoch):
             content, images, answer, add_eos = ex[:4]
-            history = ex[4] if len(ex) > 4 else ()
-            batch, labels = build_train_inputs(vlm, content, images, answer, add_eos, history)
+            turns = ex[4] if len(ex) > 4 else ()  # earlier (user, assistant) turns; `history` is the log
+            batch, labels = build_train_inputs(vlm, content, images, answer, add_eos, turns)
             with torch.autocast("cuda", dtype=torch.float16, enabled=torch.cuda.is_available()):
                 loss_full, acc = answer_loss(core, batch, labels)
                 loss = loss_full / cfg.grad_accum
