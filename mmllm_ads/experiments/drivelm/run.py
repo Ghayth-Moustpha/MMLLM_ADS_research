@@ -54,7 +54,7 @@ def cmd_train(a):
 
     n = sum(min(a.max_qa_per_frame, len([x for x in f["qa"] if x[0] in types])) for f in frames)
     cfg = TrainConfig(out_dir=str(a.out), epochs=a.epochs, lr=a.lr, grad_accum=a.grad_accum,
-                      max_steps=a.max_steps, seed=a.seed)
+                      max_steps=a.max_steps, seed=a.seed, resume=a.resume)
     train(vlm, epoch_iter, n, cfg)
 
 
@@ -110,6 +110,7 @@ def main():
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--grad-accum", type=int, default=8)
     p.add_argument("--max-steps", type=int)
+    p.add_argument("--resume", action="store_true", help="train: continue after the last completed epoch")
     p.add_argument("--max-new-tokens", type=int, default=8)
     p.add_argument("--subset", choices=["safeauto", "all"], default="safeauto",
                    help="safeauto = SafeAuto's 685 evaluated key-frames (thesis protocol); all = 799")
