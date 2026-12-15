@@ -42,7 +42,7 @@ Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adap
 * QLoRA: 8-bit, LM only, r=8, α=16, dropout 0.05, targets q,k,v,o,gate,up,down_proj → 7,569,408 trainable parameters. The vision encoder and projector are frozen.
 * Training: 2 epochs, batch 1, AdamW with weight decay, peak LR 1e-4 with cosine decay.
 * Zero-shot is scored on a balanced subset of 215 images (5 per class, seed 42). QLoRA and ViT are scored on all 12,630 test images.
-* Metrics: Top-1, Macro-F1, mean latency, peak VRAM and Wilson 95% CIs. Answers are matched to class names in two ways: `strict` (the full class name appears in the answer; this is the headline in `report.py`, following the thesis's "text matching against the class name") and `lenient` (keyword aliases for free-form zero-shot answers). Both are saved in `metrics.json`.
+* Metrics: Top-1, Macro-F1, mean latency, peak VRAM and Wilson 95% CIs. Answers are matched to class names in two ways: `strict` (the full class name appears in the answer) and `lenient` (keyword aliases for free-form answers). `report.py` uses `lenient` as the headline for the zero-shot rows and `strict` for QLoRA (see Assumptions). Both modes, and per-class counts for both (`per_class_strict`, `per_class_lenient`), are saved in `metrics.json`.
 
 ### Experiment 2: BDD-X-MCQ / LightRAG-Driver (`mmllm_ads/experiments/bddx`)
 * `prepare`: SafeAuto's processed BDD-X (`BDDX_Processed` only) with its 11 broken clips dropped, giving **16,390** samples (identical to SafeAuto's `conversation_bddx_train.json`). Split 80/20 by clip with seed 42 (**13,112 / 3,278**, checked offline against the real annotations). The 2,123-sample `BDDX_Test` split is not used, as the thesis states.
@@ -79,6 +79,7 @@ Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adap
 | Open-ended (Table 12) precision | fp16 (thesis reports ~5.1 GB, which is consistent with fp16) |
 | BDD-X answer-letter parsing | leading letter / "answer is X" / standalone letter (not the article "A …") / exact echo of one option; anything else counts as wrong |
 | Weight decay, warm-up | 0.01, 3% |
+| GTSRB headline matcher | zero-shot: `lenient` (alias) matching, because the thesis's per-class zero-shot counts (Speed limit 50/100 km/h 5/5, Pedestrians 4/5, Bicycles crossing 5/5; Sec. 5-4-2) are unreachable for free-form answers under strict matching. QLoRA: `strict` (the model is trained to emit the exact class name). Both are reported |
 
 All of these can be changed with CLI flags (`--help` on each module).
 

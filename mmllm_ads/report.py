@@ -33,15 +33,28 @@ THESIS = {
 }
 
 
+def headline_mode(m: dict) -> tuple[str, str]:
+    """GTSRB headline matcher: lenient (alias) for zero-shot free-form answers, strict otherwise.
+
+    The thesis's zero-shot per-class counts (e.g. Speed limit 50 km/h 5/5, Bicycles crossing 5/5)
+    are only reachable with alias matching; the QLoRA model outputs exact class names, so strict
+    is used there. Returns (headline, secondary).
+    """
+    if str(m.get("setting", "")).startswith("zeroshot"):
+        return "lenient", "strict"
+    return "strict", "lenient"
+
+
 def _fmt(m: dict) -> str:
     def acc(d):
         lo, hi = d["wilson95"]
         return f"{100 * d['accuracy']:.2f}% [{100 * lo:.1f}, {100 * hi:.1f}] (n={d['total']})"
 
     parts = []
-    if "lenient" in m:  # headline = strict (answer contains the class name, as in the thesis)
-        parts += [f"Acc {acc(m['strict'])}", f"F1 {m['strict']['macro_f1']:.3f}",
-                  f"lenient {100 * m['lenient']['accuracy']:.1f}%"]
+    if "lenient" in m:
+        key, other = headline_mode(m)
+        parts += [f"Acc {acc(m[key])} ({key})", f"F1 {m[key]['macro_f1']:.3f}",
+                  f"{other} {100 * m[other]['accuracy']:.1f}%"]
     elif "behavior_safeauto" in m:
         parts += [f"Beh {acc(m['behavior_safeauto'])}", f"strict {100 * m['behavior_strict']['accuracy']:.1f}%"]
     elif "BLEU-1" in m:
