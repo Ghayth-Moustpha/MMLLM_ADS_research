@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=(python); command -v uv >/dev/null && PY=(uv run python)
 M=(-m mmllm_ads.experiments.bddx.run)
-AD=checkpoints/bddx_qlora/final
+AD=${MMLLM_ADS_CKPT:-checkpoints}/bddx_qlora/final
 
 "${PY[@]}" -m mmllm_ads.experiments.bddx.prepare                    # split 13,112/3,278 + frames + RAG
 for s in zs_4f zs_4f_rag zs_full; do "${PY[@]}" "${M[@]}" eval --setting $s; done

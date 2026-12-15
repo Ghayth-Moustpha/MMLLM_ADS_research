@@ -24,6 +24,7 @@ class RemoteFile:
     md5: str | None = None  # for HTTP files
     sha256: str | None = None  # informational for HF files (hub verifies itself)
     extract: bool = True  # unpack .tar/.zip after download
+    verify_size: bool = True  # HTTP files: on-disk size must equal `size`
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class Dataset:
         return sum(f.size for f in self.files)
 
 
+SAFEAUTO_RAW = "https://raw.githubusercontent.com/AI-secure/SafeAuto/7f36829bc6a198742c86cde54ea6a59aab8d569a"  # pinned commit
 GTSRB_BASE = "https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370"
 
 DATASETS: dict[str, Dataset] = {
@@ -57,11 +59,11 @@ DATASETS: dict[str, Dataset] = {
             homepage="https://benchmark.ini.rub.de/gtsrb_dataset.html",
             license_note="Free for research use (INI, Ruhr-Universitaet Bochum).",
             files=(
+                # Official training set: 39,209 images (NOT torchvision's GTSRB-Training_fixed.zip)
                 RemoteFile(
-                    "GTSRB-Training_fixed.zip",
-                    187_490_228,
-                    url=f"{GTSRB_BASE}/GTSRB-Training_fixed.zip",
-                    md5="513f3c79a4c5141765e10e952eaa2478",
+                    "GTSRB_Final_Training_Images.zip",
+                    276_294_756,
+                    url=f"{GTSRB_BASE}/GTSRB_Final_Training_Images.zip",
                 ),
                 RemoteFile(
                     "GTSRB_Final_Test_Images.zip",
@@ -81,7 +83,7 @@ DATASETS: dict[str, Dataset] = {
             name="bddx",
             level="L2 environment interpretation",
             description="BDD-X (Berkeley DeepDrive eXplanation) as processed by SafeAuto: "
-            "video clips + per-clip info JSON with action/justification text and "
+            "16,390 clips + per-clip info JSON with action/justification text and "
             "control signals (speed, course, acceleration). Source for BDD-X-MCQ.",
             hf_repo="javyduck/SafeAuto-BDDX",
             homepage="https://github.com/JinkyuKimUCB/BDD-X-dataset",
@@ -92,14 +94,23 @@ DATASETS: dict[str, Dataset] = {
                     6_168_084_480,
                     sha256="47271890c1a1631319cb3978694abd9a302af2a36632d83846c175b19d22335a",
                 ),
+            ),
+            notes=(
+                "Thesis split: BDDX_Processed only (16,390), 80/20 at clip level -> 13,112 / 3,278.",
+            ),
+        ),
+        Dataset(
+            name="bddx-test",
+            level="L2 (optional, NOT used by the thesis)",
+            description="SafeAuto's BDDX_Test (the 2,123-sample split common in the literature). "
+            "The thesis explicitly does not evaluate on it; only for extra comparisons.",
+            hf_repo="javyduck/SafeAuto-BDDX",
+            files=(
                 RemoteFile(
                     "BDDX_Test.tar",
                     781_383_680,
                     sha256="241dd57d5dc3acad7d0b6b402fbf6fb3a09f9b08d460bc6f995b3fba326df768",
                 ),
-            ),
-            notes=(
-                "Thesis split: 80/20 at video level -> 3,278 BDD-X-MCQ test samples.",
             ),
         ),
         Dataset(
@@ -125,7 +136,15 @@ DATASETS: dict[str, Dataset] = {
                 RemoteFile(
                     "drivelm_val_answers.json",
                     1_547_299,
-                    url="https://raw.githubusercontent.com/AI-secure/SafeAuto/main/data/drivelm_val_answers.json",
+                    url=f"{SAFEAUTO_RAW}/data/drivelm_val_answers.json",
+                    extract=False,
+                ),
+                # SafeAuto's evaluated val set (685 key-frames with a full 6-step future):
+                # defines the denominator of the SafeAuto behaviour-accuracy protocol.
+                RemoteFile(
+                    "conversation_drivelm_val.json",
+                    1_598_943,
+                    url=f"{SAFEAUTO_RAW}/data/conversation/drivelm/conversation_drivelm_val.json",
                     extract=False,
                 ),
             ),

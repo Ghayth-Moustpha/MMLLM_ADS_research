@@ -115,6 +115,14 @@ def http_download(rf: RemoteFile, out: Path) -> None:
                 for chunk in r.iter_content(CHUNK):
                     f.write(chunk)
                     bar.update(len(chunk))
+    if rf.verify_size and rf.size and part.stat().st_size != rf.size:
+        bad = part.stat().st_size
+        part.unlink()
+        raise RuntimeError(f"size mismatch for {rf.filename}: {bad} != {rf.size} bytes (rerun to retry)")
+    if rf.filename.endswith(".json"):
+        import json
+
+        json.loads(part.read_text())  # truncated / HTML error page -> raises
     if rf.md5:
         got = md5sum(part)
         if got != rf.md5:

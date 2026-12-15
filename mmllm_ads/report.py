@@ -39,9 +39,9 @@ def _fmt(m: dict) -> str:
         return f"{100 * d['accuracy']:.2f}% [{100 * lo:.1f}, {100 * hi:.1f}] (n={d['total']})"
 
     parts = []
-    if "lenient" in m:
-        parts += [f"Acc {acc(m['lenient'])}", f"F1 {m['lenient']['macro_f1']:.3f}",
-                  f"strict {100 * m['strict']['accuracy']:.1f}%"]
+    if "lenient" in m:  # headline = strict (answer contains the class name, as in the thesis)
+        parts += [f"Acc {acc(m['strict'])}", f"F1 {m['strict']['macro_f1']:.3f}",
+                  f"lenient {100 * m['lenient']['accuracy']:.1f}%"]
     elif "behavior_safeauto" in m:
         parts += [f"Beh {acc(m['behavior_safeauto'])}", f"strict {100 * m['behavior_strict']['accuracy']:.1f}%"]
     elif "BLEU-1" in m:

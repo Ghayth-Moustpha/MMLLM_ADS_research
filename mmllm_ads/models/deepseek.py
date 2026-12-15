@@ -76,6 +76,7 @@ def load(bits: int = 8, adapter: str | None = None, model_id: str = MODEL_ID,
         model = model.cuda()
     for p in model.parameters():
         p.requires_grad_(False)
+    _shrink_causal_mask(model.language_model.model)
     if gradient_checkpointing:
         model.language_model.gradient_checkpointing_enable(
             gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -88,6 +89,31 @@ def load(bits: int = 8, adapter: str | None = None, model_id: str = MODEL_ID,
     return VLM(model, processor, processor.tokenizer)
 
 
+def _ensure_causal_mask(llama_model, needed: int) -> None:
+    """Grow the (shrunk) mask if prompt + new tokens would exceed it (decode-time safety)."""
+    cm = getattr(llama_model, "causal_mask", None)
+    if cm is not None and cm.shape[-1] < needed:
+        size = 1 << (needed - 1).bit_length()
+        llama_model.register_buffer(
+            "causal_mask", torch.triu(torch.ones(size, size, dtype=torch.bool, device=cm.device), diagonal=1),
+            persistent=False)
+
+
+def _shrink_causal_mask(llama_model, size: int = 4096) -> None:
+    """transformers 4.38 registers a bool causal-mask buffer of max_position_embeddings^2
+    (16384^2 = 256 MiB for DeepSeek-VL) and expands it to fp16 on every forward (~1 GB
+    transient). A 4096 mask covers every sequence here (<= 6 images x 576 + text) and the
+    library grows it automatically if a longer sequence ever appears."""
+    cm = getattr(llama_model, "causal_mask", None)
+    if cm is None or cm.shape[-1] <= size:
+        return
+    new = torch.triu(torch.ones(size, size, dtype=torch.bool, device=cm.device), diagonal=1)
+    llama_model.register_buffer("causal_mask", new, persistent=False)
+    del cm
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def add_lora(vlm: VLM, r: int = 8, alpha: int = 16, dropout: float = 0.05) -> VLM:
     from peft import LoraConfig, get_peft_model
 
@@ -97,6 +123,9 @@ def add_lora(vlm: VLM, r: int = 8, alpha: int = 16, dropout: float = 0.05) -> VL
         target_modules=r".*language_model.*\.(" + "|".join(LORA_TARGETS) + ")",
     )
     vlm.model = get_peft_model(vlm.model, cfg)
+    for p in vlm.model.parameters():  # fp32 master weights for the adapters (GradScaler needs them)
+        if p.requires_grad and p.dtype != torch.float32:
+            p.data = p.data.float()
     trainable = sum(p.numel() for p in vlm.model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in vlm.model.parameters())
     print(f"[lora] trainable={trainable:,} / {total:,} ({100 * trainable / total:.2f}%)"
@@ -105,9 +134,21 @@ def add_lora(vlm: VLM, r: int = 8, alpha: int = 16, dropout: float = 0.05) -> VL
 
 
 # --------------------------------------------------------------------------- prompts / inputs
+# DeepSeek-VL's official chat path (VLChatProcessor.__call__(conversations=...)) prepends this
+# system prompt; set MMLLM_ADS_NO_SYSTEM_PROMPT=1 to use the bare template instead.
+SYSTEM_PROMPT = (
+    "You are a helpful language and vision assistant. "
+    "You are able to understand the visual content that the user provides, "
+    "and assist the user with a variety of tasks using natural language."
+)
+
+
 def chat_prompt(content: str) -> str:
-    """deepseek sft template with empty system prompt: 'User: ...\\n\\nAssistant:'."""
-    return f"User: {content.strip()}\n\nAssistant:"
+    """deepseek sft template: '<system>\\n\\nUser: ...\\n\\nAssistant:'."""
+    import os
+
+    sys_p = "" if os.environ.get("MMLLM_ADS_NO_SYSTEM_PROMPT") else SYSTEM_PROMPT + "\n\n"
+    return f"{sys_p}User: {content.strip()}\n\nAssistant:"
 
 
 def _process(vlm: VLM, text: str, images):
@@ -123,8 +164,21 @@ def build_train_inputs(vlm: VLM, content: str, images, answer: str, add_eos: boo
     prompt = chat_prompt(content)
     full = f"{prompt} {answer}" + (EOS_TEXT if add_eos else "")
     batch = _process(vlm, full, images)
-    n_prefix = len(_process(vlm, prompt, images).input_ids[0])
     ids = batch.input_ids
+    # Text-level prefix (no second image pass): longest common prefix of the token ids,
+    # robust to BPE merging across the prompt/answer boundary.
+    tok = vlm.tokenizer
+    p_ids, f_ids = tok.encode(prompt), tok.encode(full)
+    lcp = 0
+    while lcp < min(len(p_ids), len(f_ids)) and p_ids[lcp] == f_ids[lcp]:
+        lcp += 1
+    # every <image_placeholder> token is expanded to num_image_tokens image tokens
+    n_img = sum(1 for t in p_ids[:lcp] if t == vlm.processor.image_id)
+    n_prefix = lcp + n_img * (vlm.processor.num_image_tokens - 1)
+    assert ids.shape[1] == len(f_ids) + len(images) * (vlm.processor.num_image_tokens - 1), \
+        "unexpected image-token expansion"
+    if n_prefix >= ids.shape[1]:
+        raise ValueError(f"empty answer after tokenisation: {answer!r}")
     labels = ids.clone()
     labels[:, :n_prefix] = -100
     labels[ids == vlm.processor.image_id] = -100
@@ -135,6 +189,7 @@ def build_train_inputs(vlm: VLM, content: str, images, answer: str, add_eos: boo
 def generate(vlm: VLM, content: str, images, max_new_tokens: int = 32) -> str:
     batch = _process(vlm, chat_prompt(content), images)
     core = vlm.core
+    _ensure_causal_mask(core.language_model.model, batch.input_ids.shape[1] + max_new_tokens)
     emb = core.prepare_inputs_embeds(**batch)
     tok = vlm.tokenizer
     out = core.language_model.generate(

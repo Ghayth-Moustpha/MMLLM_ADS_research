@@ -30,15 +30,23 @@ EXPECTED = {"total": 16_390, "train": 13_112, "test": 3_278}
 
 # Action categories (first match wins). Used only to draw same-category distractors.
 CATEGORIES: list[tuple[str, str]] = [
-    ("stop", r"\bstop|stopped|stationary|halt|not moving|parked|at rest|remains still|waits?\b"),
-    ("slow", r"slow|decelerat|brak|reduc"),
-    ("accelerate", r"accelerat|speeds? up|speeding up|picks? up speed|gains? speed|faster"),
-    ("turn_left", r"turn(s|ing)? (to the )?left|left turn|makes a left"),
-    ("turn_right", r"turn(s|ing)? (to the )?right|right turn|makes a right"),
-    ("lane_left", r"(merg|chang|switch|mov|veer|steer|shift|swerv)\w* .*left|left lane"),
-    ("lane_right", r"(merg|chang|switch|mov|veer|steer|shift|swerv)\w* .*right|right lane"),
+    ("stop", r"\bstop|stopped|stationary|halt|not moving|parked|at rest|remains still|standing still|"
+             r"sitting still|motionless|\bidle|\bwait|paus|doesn't move|does not move|comes to rest|"
+             r"sitting at|\bparks?\b|parking"),
+    ("slow", r"slow|decelerat|brak|reduc|decreas|pull(s|ing)? over"),
+    ("accelerate", r"accelerat|speeds? up|speeding up|pick\w* up (its )?speed|gains? speed|resum|takes? off|faster|increas\w* (its )?speed|"
+                   r"(begins|starts|beginning|starting) (to )?(move|moving|drive|driving|go)|pulls? (out|away|forward)"),
+    ("turn_left", r"turn\w*( slightly)?( to the)? left|left( hand)? turn|(makes|making) a (slight )?left|u[- ]?turn|"
+                  r"turn(s|ing)? around"),
+    ("turn_right", r"turn\w*( slightly)?( to the)? right|right( hand)? turn|(makes|making) a (slight )?right|"
+                   r"curv\w* .*right|exits? right"),
+    ("lane_left", r"(merg|chang|switch|mov|veer|steer|shift|swerv|drift|pull|pass)\w* .*left|left lane"),
+    ("lane_right", r"(merg|chang|switch|mov|veer|steer|shift|swerv|drift|pull|pass)\w* .*right|right lane"),
+    ("lane", r"\blanes?\b"),
     ("reverse", r"revers|backs? up|backing"),
-    ("forward", r"forward|drives?|driving|straight|moving|moves|proceed|cruis|continu|travel|goes|going"),
+    ("forward", r"forward|drives?|driving|straight|moving|moves|proceed|cruis|continu|travel|goes|going|"
+                r"head(s|ing)? (down|along|up|through|on|into|toward)|maintain|steady|constant|"
+                r"stays? (to the )?(left|right|in)|staying|keeps?|follow|speeds? (down|along)"),
 ]
 
 
@@ -55,10 +63,15 @@ def _norm(s: str) -> str:
 
 
 # --------------------------------------------------------------------------- loading
-def load_records(root: Path = BDDX_DIR) -> list[dict]:
-    """All SafeAuto BDD-X info files (BDDX_Processed + BDDX_Test) as flat records."""
+def load_records(root: Path = BDDX_DIR, parts: tuple[str, ...] = ("BDDX_Processed",)) -> list[dict]:
+    """SafeAuto BDD-X info files as flat records.
+
+    The thesis uses SafeAuto's processed set only: 16,390 samples (BDDX_Processed minus
+    the 11 broken clips; identical to SafeAuto's conversation_bddx_train.json). The
+    2,123-sample BDDX_Test split is explicitly NOT used by the thesis.
+    """
     recs = []
-    for part in ("BDDX_Processed", "BDDX_Test"):
+    for part in parts:
         info_root = root / part / "info"
         if not info_root.exists():
             raise FileNotFoundError(f"{info_root} missing: run `bash scripts/download_datasets.sh bddx`")
@@ -139,12 +152,27 @@ def shuffle_options(options: list[str], answer: str, rng: random.Random) -> tupl
 
 
 def parse_letter(text: str, options: list[str] | None = None) -> str | None:
-    m = re.search(r"\b([A-D])\b", text.strip())
+    """Option letter from a model answer.
+
+    1) a leading letter: 'B', '(B)', 'B.', 'A because ...' (the prompt asks for the letter
+       only and fine-tuning supervises only that first token, so a leading A-D is the answer)
+    2) 'answer/option is B'
+    3) a standalone capital A-D elsewhere, except an article 'A' before a lowercase word
+    4) the answer echoes one option's full text
+    """
+    t = text.strip()
+    m = re.match(r"^\W*([A-D])(?:$|[\s).:,\]])", t)
     if m:
         return m.group(1)
-    if options:  # model echoed an option instead of its letter
-        t = _norm(text)
-        for i, o in enumerate(options):
-            if t and (_norm(o) in t or t in _norm(o)):
-                return LETTERS[i]
+    m = re.search(r"(?:answer|option|choice)\s*(?:is|:)?\s*\(?([A-D])\b", t, re.I)
+    if m:
+        return m.group(1).upper()
+    m = re.search(r"\b([B-D])\b|\b(A)\b(?!\s+[a-z])", t)
+    if m:
+        return m.group(1) or m.group(2)
+    if options:
+        nt = _norm(t)
+        hits = [i for i, o in enumerate(options) if _norm(o) and _norm(o) in nt]
+        if len(hits) == 1:
+            return LETTERS[hits[0]]
     return None

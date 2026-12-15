@@ -61,8 +61,8 @@ def cmd_train(a):
 def cmd_eval(a):
     from ...models import deepseek
 
-    items = load_val_behavior()[: a.limit or None]
-    print(f"[drivelm] val behaviour questions: {len(items)} (thesis: <=799)")
+    items = load_val_behavior(subset=a.subset)[: a.limit or None]
+    print(f"[drivelm] val behaviour questions: {len(items)} (subset={a.subset}; SafeAuto: 685, all: 799)")
     vlm = deepseek.load(bits=a.bits, adapter=a.adapter)
     meter, rows = Meter(), []
     for n, it in enumerate(items):
@@ -89,9 +89,9 @@ def cmd_eval(a):
         "speed_acc": sp / len(parsed) if parsed else 0.0,
         "steering_acc": co / len(parsed) if parsed else 0.0,
         "unparsed": len(rows) - len(parsed),
-        "cams": a.cams, "efficiency": meter.report(), "thesis_qlora_accuracy": 0.26,
+        "cams": a.cams, "subset": a.subset, "efficiency": meter.report(), "thesis_qlora_accuracy": 0.26,
     }
-    tag = res["setting"] + (f"_limit{a.limit}" if a.limit else "")
+    tag = res["setting"] + ("" if a.subset == "safeauto" else f"_{a.subset}") + (f"_limit{a.limit}" if a.limit else "")
     write_jsonl(RESULTS / "drivelm" / tag / "predictions.jsonl", rows)
     write_json(RESULTS / "drivelm" / tag / "metrics.json", res)
     print(res)
@@ -111,6 +111,8 @@ def main():
     p.add_argument("--grad-accum", type=int, default=8)
     p.add_argument("--max-steps", type=int)
     p.add_argument("--max-new-tokens", type=int, default=8)
+    p.add_argument("--subset", choices=["safeauto", "all"], default="safeauto",
+                   help="safeauto = SafeAuto's 685 evaluated key-frames (thesis protocol); all = 799")
     p.add_argument("--limit", type=int)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", default=CHECKPOINTS / "drivelm_qlora")
