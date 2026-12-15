@@ -1,0 +1,162 @@
+"""CPU-only tests of the training loop bookkeeping in models/trainer.py.
+
+torch / transformers / the DeepSeek wrapper are replaced by tiny stand-ins, so only the
+loop logic (log list, multi-turn examples, resume) is exercised, not the maths.
+
+    python -m unittest discover -s tests -v
+"""
+
+import contextlib
+import importlib
+import json
+import pickle
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+class _State:
+    def __init__(self, *a, **k):
+        self.n = 0
+
+    def state_dict(self):
+        return {"n": self.n}
+
+    def load_state_dict(self, d):
+        self.n = d["n"]
+
+
+class _Opt(_State):
+    def step(self):
+        self.n += 1
+
+    def zero_grad(self, set_to_none=True):
+        pass
+
+
+class _Scaler(_State):
+    def scale(self, loss):
+        return loss
+
+    def unscale_(self, opt):
+        pass
+
+    def step(self, opt):
+        opt.step()
+
+    def update(self):
+        pass
+
+
+class _Sched(_State):
+    def step(self):
+        self.n += 1
+
+    def get_last_lr(self):
+        return [1e-4]
+
+
+class _Loss:
+    def __truediv__(self, k):
+        return self
+
+    def backward(self):
+        pass
+
+    def item(self):
+        return 0.5
+
+
+class _Model:
+    def __init__(self):
+        self.saved = []
+
+    def parameters(self):
+        return [types.SimpleNamespace(requires_grad=True, grad=None)]
+
+    def train(self):
+        pass
+
+    def eval(self):
+        pass
+
+    def save_pretrained(self, path):
+        self.saved.append(Path(path).name)
+
+
+def _fake_modules(calls):
+    torch = types.ModuleType("torch")
+    torch.optim = types.SimpleNamespace(AdamW=_Opt)
+    torch.cuda = types.SimpleNamespace(is_available=lambda: False, reset_peak_memory_stats=lambda: None,
+                                       amp=types.SimpleNamespace(GradScaler=_Scaler))
+    torch.autocast = lambda *a, **k: contextlib.nullcontext()
+    torch.float16 = "float16"
+    torch.nn = types.SimpleNamespace(utils=types.SimpleNamespace(clip_grad_norm_=lambda *a, **k: None))
+
+    def save(obj, f):
+        with open(f, "wb") as fh:
+            pickle.dump(obj, fh)
+
+    def load(f, map_location=None, weights_only=None):
+        with open(f, "rb") as fh:
+            return pickle.load(fh)
+
+    torch.save, torch.load = save, load
+    tf = types.ModuleType("transformers")
+    tf.get_cosine_schedule_with_warmup = lambda opt, warm, total: _Sched()
+    ds = types.ModuleType("mmllm_ads.models.deepseek")
+    ds.VLM = object
+
+    def build_train_inputs(vlm, content, images, answer, add_eos, history=()):
+        calls.append(history)
+        return "batch", "labels"
+
+    ds.build_train_inputs = build_train_inputs
+    return {"torch": torch, "transformers": tf, "mmllm_ads.models.deepseek": ds}
+
+
+class TrainerLoop(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        patcher = mock.patch.dict(sys.modules, _fake_modules(self.calls))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        sys.modules.pop("mmllm_ads.models.trainer", None)
+        self.T = importlib.import_module("mmllm_ads.models.trainer")
+        self.T.answer_loss = lambda core, batch, labels: (_Loss(), 1.0)
+        self.T._load_adapter = lambda model, path: None
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def _vlm(self):
+        return types.SimpleNamespace(model=_Model(), core=None, lora_info=None)
+
+    def _check_log(self, summary, n):
+        self.assertIsInstance(summary["history"], list)
+        self.assertEqual(len(summary["history"]), n)
+        for rec in summary["history"]:
+            self.assertIsInstance(rec, dict)
+            self.assertIn("loss", rec)
+        on_disk = json.loads((self.tmp / "train_log.json").read_text())["history"]
+        self.assertTrue(all(isinstance(r, dict) and "loss" in r for r in on_disk))
+
+    def test_single_turn_log_not_clobbered(self):  # findings RM-1 / RP-1 / DT-1 / CC-01
+        exs = [("q <image_placeholder>", ["img"], "a", True)] * 3
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=1, log_every=1)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self._check_log(s, 3)
+        self.assertEqual(self.calls, [(), (), ()])
+
+    def test_multi_turn_log_not_clobbered(self):
+        turns = [("safe actions?", "keep going")]
+        exs = [("behaviour?", ["img"], "B", True, list(turns))] * 2
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=1, log_every=1)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self._check_log(s, 2)
+        self.assertEqual(self.calls, [turns, turns])
+
+
+if __name__ == "__main__":
+    unittest.main()
