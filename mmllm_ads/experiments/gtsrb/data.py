@@ -37,9 +37,9 @@ def _find_dir(root: Path, name: str) -> Path:
 
 
 def train_items(root: Path = GTSRB_DIR) -> list[tuple[str, int]]:
-    tdir = _find_dir(root, "Training")
-    items = [(str(p), int(p.parent.name)) for p in sorted(tdir.glob("[0-9]" * 5 + "/*.ppm"))]
-    return items
+    """Official training set, GTSRB/Final_Training/Images/000NN/*.ppm (39,209 images)."""
+    tdir = _find_dir(root, "Final_Training") / "Images"
+    return [(str(p), int(p.parent.name)) for p in sorted(tdir.glob("[0-9]" * 5 + "/*.ppm"))]
 
 
 def test_items(root: Path = GTSRB_DIR) -> list[tuple[str, int]]:
@@ -66,6 +66,7 @@ def balanced_subset(items, per_class: int = 5, seed: int = 42):
 def _norm(s: str) -> str:
     s = s.lower().replace("km/h", "kmh").replace("km / h", "kmh").replace("-", " ")
     s = re.sub(r"[^a-z0-9./ ]", " ", s)
+    s = re.sub(r"(\d+)\s*kmh", r"\1kmh", s)  # '50 km/h' == '50km/h'
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -107,7 +108,7 @@ _ALIASES: list[tuple[str, int]] = [
     (r"keep right|pass on (the )?right", 38),
     (r"keep left|pass on (the )?left", 39),
     (r"roundabout", 40),
-    (r"caution|danger|warning|attention", 18),
+    (r"\bcaution\b", 18),  # not 'danger/warning': every triangle sign is a warning sign
 ]
 _SPEED = {20: 0, 30: 1, 50: 2, 60: 3, 70: 4, 80: 5, 100: 7, 120: 8}
 

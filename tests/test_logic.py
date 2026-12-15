@@ -41,6 +41,8 @@ class Gtsrb(unittest.TestCase):
         self.assertEqual(G.match_lenient("Watch out for children"), 28)
         self.assertEqual(G.match_lenient("No overtaking for trucks"), 10)
         self.assertIsNone(G.match_lenient("a red and white sign"))
+        self.assertIsNone(G.match_lenient("This is a warning sign"))  # too generic to credit
+        self.assertEqual(G.match_strict("Speed limit (50 km/h)"), 2)
 
     def test_subset(self):
         items = [(f"{c}_{i}", c) for c in range(43) for i in range(20)]
@@ -61,6 +63,10 @@ class BddxMcq(unittest.TestCase):
         self.assertEqual(B.action_category("The car turns left"), "turn_left")
         self.assertEqual(B.action_category("The car merges into the right lane"), "lane_right")
         self.assertEqual(B.action_category("The car drives forward"), "forward")
+        self.assertEqual(B.action_category("The car heads down the street"), "forward")
+        self.assertEqual(B.action_category("The car is making a right hand turn"), "turn_right")
+        self.assertEqual(B.action_category("The car is waiting at an intersection"), "stop")
+        self.assertEqual(B.action_category("The car is picking up speed"), "accelerate")
 
     def test_split_sizes(self):
         recs = [_rec(i, "The car slows down", f"j{i}") for i in range(16390)]
@@ -90,6 +96,12 @@ class BddxMcq(unittest.TestCase):
         self.assertEqual(B.parse_letter("The answer is D."), "D")
         self.assertEqual(B.parse_letter("because the light is red", ["x", "because the light is red"]), "B")
         self.assertIsNone(B.parse_letter("no idea"))
+        self.assertEqual(B.parse_letter("A because the light is red"), "A")  # leading letter wins
+        self.assertIsNone(B.parse_letter("I see a car. A car is in front"))  # mid-text article
+        self.assertEqual(B.parse_letter("(C) because the light is red"), "C")
+        self.assertEqual(B.parse_letter("The correct answer is A."), "A")
+        self.assertEqual(B.parse_letter("A"), "A")
+        self.assertIsNone(B.parse_letter("because the", ["because the light is red", "because the car stopped"]))
 
 
 class Frames(unittest.TestCase):
@@ -104,6 +116,11 @@ class Frames(unittest.TestCase):
         self.assertTrue(all(i >= 20 for i in idx), idx)  # focuses on the decisive part
         flat = F.sensor_indices({"speed": [1.0] * 40}, n, 4)
         self.assertEqual(flat, F.uniform_indices(n, 4))  # flat signal -> uniform
+
+    def test_short_clips_always_k(self):
+        self.assertEqual(F.select_by_score([1.0, 2.0], 4), [0, 1, 1, 1])
+        self.assertEqual(len(F.uniform_indices(2, 4)), 4)
+        self.assertEqual(len(F.select_by_score([0.5] * 16, 1)), 1)
 
     def test_course_wraparound(self):
         s = F.sensor_scores({"course": [179.0, -179.0, -178.0]})

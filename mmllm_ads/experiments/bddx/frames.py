@@ -59,6 +59,7 @@ def frame_scores(car_info: dict, n_frames: int) -> list[float]:
 
 
 def uniform_indices(n_frames: int, k: int) -> list[int]:
+    """k evenly spaced indices (repeats allowed when the clip has fewer than k frames)."""
     if n_frames <= 0:
         return []
     if k == 1:
@@ -72,8 +73,8 @@ def select_by_score(scores: list[float], k: int = 4, min_gap: int | None = None)
     n = len(scores)
     if n == 0:
         return []
-    if n <= k:
-        return list(range(n))
+    if n <= k:  # short clip: every frame, padded by repeating the last one -> always k
+        return list(range(n)) + [n - 1] * (k - n)
     gap = min_gap if min_gap is not None else max(1, n // (2 * k))
     uni = uniform_indices(n, k)
     tie = [min(abs(i - u) for u in uni) for i in range(n)]
@@ -107,6 +108,10 @@ def n_frames(video: str) -> int:
 
     cap = cv2.VideoCapture(video)
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    if n <= 0:  # container without a frame count: decode to count
+        n = 0
+        while cap.grab():
+            n += 1
     cap.release()
     return n
 

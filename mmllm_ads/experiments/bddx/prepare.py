@@ -33,6 +33,8 @@ def _cache_frames(rec: dict) -> dict:
         if not all(Path(p).exists() for v in paths.values() for p in v) or not first.exists():
             d.mkdir(parents=True, exist_ok=True)
             n = F.n_frames(rec["video"])
+            if n <= 0:
+                raise RuntimeError("video has no decodable frames")
             s_idx = F.sensor_indices(rec["car_info"], n, 4)
             u_idx = F.uniform_indices(n, 4)
             u16 = F.uniform_indices(n, 16)
@@ -40,7 +42,9 @@ def _cache_frames(rec: dict) -> dict:
             sub = [fs[j] for j in u16]
             o_idx = [u16[i] for i in F.select_by_score(sub, 2, min_gap=1)]  # chronological
             o_top = [u16[i] for i in F.select_by_score(sub, 1)]  # single highest-score frame
-            imgs = F.read_frames(rec["video"], s_idx + u_idx + o_idx + o_top + [0])
+            want = s_idx + u_idx + o_idx + o_top + [0]
+            assert len(want) == 4 + 4 + 2 + 1 + 1, want
+            imgs = F.read_frames(rec["video"], want)
             for img, p in zip(imgs, paths["sensor"] + paths["uniform"] + paths["open2"] + paths["open1"]
                               + [str(first)]):
                 img.save(p, quality=95)

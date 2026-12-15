@@ -56,7 +56,7 @@ def run_mcq(predict, recs, frames: str, mode: str, retrieval: bool, placeholders
         if mode == "single4":
             text = predict(mcq_prompt(r["action"], r["options"], ex, 4, placeholders), imgs)
             letter = parse_letter(text, r["options"])
-            final = r["options"][LETTERS.index(letter)] if letter else None
+            final = r["options"][LETTERS.index(letter)] if letter and LETTERS.index(letter) < len(r["options"]) else None
             votes, raw = [final], [text]
         else:
             votes, raw = [], []
@@ -66,7 +66,7 @@ def run_mcq(predict, recs, frames: str, mode: str, retrieval: bool, placeholders
                 text = predict(mcq_prompt(r["action"], opts, ex, 2, placeholders), [imgs[i], imgs[j]])
                 pair_t.append(time.perf_counter() - t1)
                 letter = parse_letter(text, opts)
-                votes.append(opts[LETTERS.index(letter)] if letter else None)
+                votes.append(opts[LETTERS.index(letter)] if letter and LETTERS.index(letter) < len(opts) else None)
                 raw.append(text)
             final = majority_vote(votes)
         sample_t.append(time.perf_counter() - t0)

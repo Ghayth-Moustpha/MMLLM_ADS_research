@@ -43,14 +43,18 @@ def main() -> int:
 
     print("== datasets (.data)")
     good &= _ok(any(GTSRB_DIR.rglob("GT-final_test.csv")) if GTSRB_DIR.exists() else False, f"gtsrb  {GTSRB_DIR}")
-    for d in ("BDDX_Processed/info", "BDDX_Test/info", "BDDX_Processed/videos"):
+    for d in ("BDDX_Processed/info", "BDDX_Processed/videos"):  # BDDX_Test is not used by the thesis
         good &= _ok((BDDX_DIR / d).exists(), f"bddx   {BDDX_DIR / d}")
-    for d in ("DriveLM_train/info", "DriveLM_val", "drivelm_val_answers.json"):
+    for d in ("DriveLM_train/info", "DriveLM_val", "drivelm_val_answers.json", "conversation_drivelm_val.json"):
         good &= _ok((DRIVELM_DIR / d).exists(), f"drivelm {DRIVELM_DIR / d}")
     ans = DRIVELM_DIR / "drivelm_val_answers.json"
     if ans.exists():
         n = sum(len(v["key_frames"]) for v in json.loads(ans.read_text()).values())
-        _ok(n == 799, f"drivelm val key-frames: {n} (expected 799)")
+        _ok(n == 799, f"drivelm val key-frames: {n} (expected 799; SafeAuto-scored subset: 685)")
+    info = BDDX_DIR / "BDDX_Processed" / "info"
+    if info.exists():
+        n = sum(1 for _ in info.rglob("*.json"))
+        _ok(n >= 16390, f"bddx info files: {n} (16,390 after dropping SafeAuto's 11 broken clips)")
     print("\nall good" if good else "\nsome checks failed (see ✗ above)")
     return 0 if good else 1
 

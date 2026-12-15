@@ -21,6 +21,9 @@ SPEED_DESCRIPTIONS = ["driving fast", "driving very fast", "driving slowly", "dr
 COURSE_DESCRIPTIONS = ["slightly steering to the left", "slightly steering to the right",
                        "steering to the left", "steering to the right", "going straight"]
 ANSWERS_FILE = DRIVELM_DIR / "drivelm_val_answers.json"
+# SafeAuto scores only the ids in its val conversation file (685 key-frames that have a full
+# 6-step future trajectory); evaluate_drivelm.py skips everything else.
+SAFEAUTO_VAL_CONV = DRIVELM_DIR / "conversation_drivelm_val.json"
 
 
 @lru_cache(maxsize=None)
@@ -59,13 +62,20 @@ def load_train(root: Path = DRIVELM_DIR) -> list[dict]:
     return out
 
 
-def load_val_behavior(answers: Path = ANSWERS_FILE) -> list[dict]:
+def safeauto_val_ids(conv: Path = SAFEAUTO_VAL_CONV) -> set[str]:
+    return {e["id"] for e in json.loads(Path(conv).read_text())}
+
+
+def load_val_behavior(answers: Path = ANSWERS_FILE, subset: str = "safeauto") -> list[dict]:
+    """subset='safeauto' -> SafeAuto's evaluated key-frames (685, the thesis protocol);
+    subset='all' -> every key-frame with a behaviour question (799)."""
     data = json.loads(Path(answers).read_text())
+    keep = safeauto_val_ids() if subset == "safeauto" else None
     out = []
     for scene, sc in data.items():
         for frame, fr in sc["key_frames"].items():
             beh = fr["QA"].get("behavior") or []
-            if not beh:
+            if not beh or (keep is not None and f"{scene}_{frame}" not in keep):
                 continue
             out.append({"key": f"{scene}_{frame}", "Q": beh[0]["Q"], "A": beh[0]["A"],
                         "images": fr["image_paths"]})
