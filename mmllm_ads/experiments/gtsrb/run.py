@@ -23,6 +23,15 @@ def _open(path):
     return Image.open(path).convert("RGB")
 
 
+def per_class_counts(rows, mode: str) -> dict:
+    """{class name: "correct/total"} under the given matcher ("strict" or "lenient")."""
+    hit, tot = Counter(), Counter()
+    for r in rows:
+        tot[r["label"]] += 1
+        hit[r["label"]] += r[f"pred_{mode}"] == r["label"]
+    return {CLASS_NAMES[c]: f"{hit[c]}/{tot[c]}" for c in sorted(tot)}
+
+
 def evaluate(args, items, tag: str):
     from ...models import deepseek
 
@@ -43,11 +52,8 @@ def evaluate(args, items, tag: str):
         p = [r[f"pred_{mode}"] if r[f"pred_{mode}"] is not None else -1 for r in rows]
         res[mode] = summary(sum(a == b for a, b in zip(y, p)), len(y),
                             macro_f1=macro_f1(y, p, labels=list(range(43))))
-    per_cls = Counter(), Counter()
-    for r in rows:
-        per_cls[1][r["label"]] += 1
-        per_cls[0][r["label"]] += r["pred_lenient"] == r["label"]
-    res["per_class_lenient"] = {CLASS_NAMES[c]: f"{per_cls[0][c]}/{per_cls[1][c]}" for c in sorted(per_cls[1])}
+    for mode in ("strict", "lenient"):
+        res[f"per_class_{mode}"] = per_class_counts(rows, mode)
     res["efficiency"] = meter.report()
     out = RESULTS / "gtsrb" / tag
     write_jsonl(out / "predictions.jsonl", rows)
