@@ -3,7 +3,7 @@
 # ~12 h QLoRA training on an RTX 2060 6 GB.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PY=(python); command -v uv >/dev/null && PY=(uv run python)
+. scripts/_py.sh
 M=(-m mmllm_ads.experiments.bddx.run)
 AD=${MMLLM_ADS_CKPT:-checkpoints}/bddx_qlora/final
 

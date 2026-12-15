@@ -3,7 +3,7 @@
 # Run after setup_env.sh and the dataset download. Results go to results/*_limit*/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PY=(python); command -v uv >/dev/null && PY=(uv run python)
+. scripts/_py.sh
 S=/tmp/mmllm_smoke; mkdir -p $S
 
 echo "== doctor";            "${PY[@]}" -m mmllm_ads.doctor
