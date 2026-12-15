@@ -157,6 +157,17 @@ class TrainerLoop(unittest.TestCase):
         self._check_log(s, 2)
         self.assertEqual(self.calls, [turns, turns])
 
+    def test_resume_after_max_steps_is_noop(self):  # finding RM-3
+        exs = [("q", ["img"], "a", True)] * 4
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=3, max_steps=2, log_every=1, resume=True)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self.assertEqual(s["updates"], 2)
+        n_calls = len(self.calls)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self.assertEqual(s["updates"], 2)
+        self.assertEqual(len(self.calls), n_calls)
+        self._check_log(s, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

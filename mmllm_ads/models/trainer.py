@@ -114,7 +114,8 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
         print(f"[resume] from epoch {start_epoch} (update {update}, step {step})", flush=True)
     elif cfg.resume:
         print(f"[resume] no {state_f}, starting from scratch", flush=True)
-    for epoch in range(start_epoch, cfg.epochs):
+    done = bool(cfg.max_steps and update >= cfg.max_steps)  # resumed a run that already hit max_steps
+    for epoch in range(start_epoch, start_epoch if done else cfg.epochs):
         for ex in examples_for_epoch(epoch):
             content, images, answer, add_eos = ex[:4]
             turns = ex[4] if len(ex) > 4 else ()  # earlier (user, assistant) turns; `history` is the log
