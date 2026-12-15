@@ -39,6 +39,8 @@ python -m mmllm_ads.report
 
 Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adapters are saved to `checkpoints/`.
 
+The experiment scripts are idempotent: a step is skipped when its `metrics.json` (or `checkpoints/<exp>_qlora/final/`) already exists, and training runs with `--resume`, which continues after the last completed epoch (`checkpoints/<exp>_qlora/{epochN/,state.pt}`). After a crash, just rerun the same script. Delete a result directory to recompute it.
+
 ### Experiment 1: GTSRB (`mmllm_ads/experiments/gtsrb`)
 * Prompt (verbatim): `<image>\nWhat does this traffic sign mean ?`, with the image first. Images are resized to 384 by the SigLIP processor. Decoding is greedy.
 * QLoRA: 8-bit, LM only, r=8, α=16, dropout 0.05, targets q,k,v,o,gate,up,down_proj → 7,569,408 trainable parameters. The vision encoder and projector are frozen.

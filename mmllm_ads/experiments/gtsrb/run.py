@@ -76,7 +76,7 @@ def cmd_train(args):
             yield PROMPT, [_open(path)], CLASS_NAMES[label], True
 
     cfg = TrainConfig(out_dir=str(args.out), epochs=args.epochs, lr=args.lr, grad_accum=args.grad_accum,
-                      max_steps=args.max_steps, seed=args.seed)
+                      max_steps=args.max_steps, seed=args.seed, resume=args.resume)
     train(vlm, epoch_iter, len(items), cfg)
 
 
@@ -89,6 +89,7 @@ def main():
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--grad-accum", type=int, default=1)
     p.add_argument("--max-steps", type=int)
+    p.add_argument("--resume", action="store_true", help="train: continue after the last completed epoch")
     p.add_argument("--limit", type=int, help="evaluate on the first N items only (smoke test)")
     p.add_argument("--full", action="store_true", help="zeroshot on the full test set instead of the 215 subset")
     p.add_argument("--max-new-tokens", type=int, default=32)

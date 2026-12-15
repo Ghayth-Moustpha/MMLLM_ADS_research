@@ -34,6 +34,7 @@ class TrainConfig:
     log_every: int = 50
     max_steps: int | None = None  # for smoke tests
     seed: int = 42
+    resume: bool = False  # continue after the last completed epoch (needs <out_dir>/state.pt)
 
 
 def answer_loss(core, batch, labels):
@@ -58,6 +59,25 @@ def answer_loss(core, batch, labels):
     return loss, acc
 
 
+def _peak(prev: float = 0.0):
+    if not torch.cuda.is_available():
+        return None
+    return max(prev, torch.cuda.max_memory_allocated() / 1024**3)
+
+
+def _load_adapter(model, path: Path) -> None:
+    """Load a saved LoRA adapter (save_pretrained output) into the live PEFT model in place."""
+    from peft import set_peft_model_state_dict
+
+    if (path / "adapter_model.safetensors").exists():
+        from safetensors.torch import load_file
+
+        sd = load_file(str(path / "adapter_model.safetensors"))
+    else:
+        sd = torch.load(path / "adapter_model.bin", map_location="cpu")
+    set_peft_model_state_dict(model, sd)
+
+
 def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_examples: int,
           cfg: TrainConfig) -> dict:
     out = Path(cfg.out_dir)
@@ -79,7 +99,21 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
     history, t0, step, update, win = [], time.time(), 0, 0, 0
     run_loss = run_acc = run_n = 0.0
     done = False
-    for epoch in range(cfg.epochs):
+    start_epoch, prev_peak = 0, 0.0
+    state_f = out / "state.pt"
+    if cfg.resume and state_f.exists():
+        st = torch.load(state_f, map_location="cpu", weights_only=False)  # trusted file written by train()
+        _load_adapter(model, out / f"epoch{st['epoch']}")
+        opt.load_state_dict(st["opt"])
+        sched.load_state_dict(st["sched"])
+        scaler.load_state_dict(st["scaler"])
+        start_epoch, step, update, history = st["epoch"], st["step"], st["update"], st["history"]
+        prev_peak = st.get("peak_vram_gb") or 0.0
+        t0 = time.time() - st["train_time_s"]
+        print(f"[resume] from epoch {start_epoch} (update {update}, step {step})", flush=True)
+    elif cfg.resume:
+        print(f"[resume] no {state_f}, starting from scratch", flush=True)
+    for epoch in range(start_epoch, cfg.epochs):
         for content, images, answer, add_eos in examples_for_epoch(epoch):
             batch, labels = build_train_inputs(vlm, content, images, answer, add_eos)
             with torch.autocast("cuda", dtype=torch.float16, enabled=torch.cuda.is_available()):
@@ -125,12 +159,15 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
             update += 1
             win = 0
         model.save_pretrained(out / f"epoch{epoch + 1}")
+        torch.save({"opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
+                    "epoch": epoch + 1, "step": step, "update": update, "history": history,
+                    "train_time_s": time.time() - t0, "peak_vram_gb": _peak(prev_peak)}, state_f)
         if done:
             break
     model.save_pretrained(out / "final")
     summary = {"config": asdict(cfg), "updates": update, "examples_seen": step,
                "train_time_s": time.time() - t0, "history": history,
-               "peak_vram_gb": torch.cuda.max_memory_allocated() / 1024**3 if torch.cuda.is_available() else None}
+               "peak_vram_gb": _peak(prev_peak)}
     write_json(out / "train_log.json", summary)
     model.eval()
     return summary
