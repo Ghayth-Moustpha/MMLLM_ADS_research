@@ -1,0 +1,139 @@
+"""GTSRB loading + answer->class matching (pure Python; PIL only needed to open images)."""
+
+from __future__ import annotations
+
+import csv
+import random
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from ...common.paths import GTSRB_DIR
+
+CLASS_NAMES = [
+    "Speed limit (20km/h)", "Speed limit (30km/h)", "Speed limit (50km/h)", "Speed limit (60km/h)",
+    "Speed limit (70km/h)", "Speed limit (80km/h)", "End of speed limit (80km/h)", "Speed limit (100km/h)",
+    "Speed limit (120km/h)", "No passing", "No passing for vehicles over 3.5 metric tons",
+    "Right-of-way at the next intersection", "Priority road", "Yield", "Stop", "No vehicles",
+    "Vehicles over 3.5 metric tons prohibited", "No entry", "General caution",
+    "Dangerous curve to the left", "Dangerous curve to the right", "Double curve", "Bumpy road",
+    "Slippery road", "Road narrows on the right", "Road work", "Traffic signals", "Pedestrians",
+    "Children crossing", "Bicycles crossing", "Beware of ice/snow", "Wild animals crossing",
+    "End of all speed and passing limits", "Turn right ahead", "Turn left ahead", "Ahead only",
+    "Go straight or right", "Go straight or left", "Keep right", "Keep left", "Roundabout mandatory",
+    "End of no passing", "End of no passing by vehicles over 3.5 metric tons",
+]
+assert len(CLASS_NAMES) == 43
+
+PROMPT = "<image_placeholder>\nWhat does this traffic sign mean ?"  # thesis Sec. 5.3.2, verbatim
+
+
+# --------------------------------------------------------------------------- files
+def _find_dir(root: Path, name: str) -> Path:
+    hits = [p for p in root.rglob(name) if p.is_dir()]
+    if not hits:
+        raise FileNotFoundError(f"'{name}' not found under {root}; run the gtsrb download first")
+    return sorted(hits, key=lambda p: len(p.parts))[0]
+
+
+def train_items(root: Path = GTSRB_DIR) -> list[tuple[str, int]]:
+    tdir = _find_dir(root, "Training")
+    items = [(str(p), int(p.parent.name)) for p in sorted(tdir.glob("[0-9]" * 5 + "/*.ppm"))]
+    return items
+
+
+def test_items(root: Path = GTSRB_DIR) -> list[tuple[str, int]]:
+    gt = next(root.rglob("GT-final_test.csv"))
+    img_dir = _find_dir(root, "Final_Test") / "Images"
+    with open(gt) as f:
+        rows = list(csv.DictReader(f, delimiter=";"))
+    return [(str(img_dir / r["Filename"]), int(r["ClassId"])) for r in rows]
+
+
+def balanced_subset(items, per_class: int = 5, seed: int = 42):
+    """215-image subset (5 per class, seed 42) used for the zero-shot evaluation."""
+    by_cls = defaultdict(list)
+    for it in items:
+        by_cls[it[1]].append(it)
+    rng = random.Random(seed)
+    out = []
+    for c in sorted(by_cls):
+        out += rng.sample(by_cls[c], min(per_class, len(by_cls[c])))
+    return out
+
+
+# --------------------------------------------------------------------------- matching
+def _norm(s: str) -> str:
+    s = s.lower().replace("km/h", "kmh").replace("km / h", "kmh").replace("-", " ")
+    s = re.sub(r"[^a-z0-9./ ]", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+_NORM_NAMES = [_norm(n) for n in CLASS_NAMES]
+
+# keyword aliases, most specific first (lenient matching for free-form zero-shot answers)
+_ALIASES: list[tuple[str, int]] = [
+    (r"end of no (passing|overtaking).*(3.5|truck|lorr|heavy)", 42),
+    (r"end of no (passing|overtaking)", 41),
+    (r"end of (all )?(speed|restriction).*(passing|limits)", 32),
+    (r"end of speed limit|end of .*80", 6),
+    (r"no (passing|overtaking).*(3.5|truck|lorr|heavy)", 10),
+    (r"(3.5|truck|lorr|heavy).*(prohibit|no |not allowed)", 16),
+    (r"no (passing|overtaking)", 9),
+    (r"right of way|intersection|crossroad", 11),
+    (r"priority road|main road", 12),
+    (r"yield|give way", 13),
+    (r"\bstop\b", 14),
+    (r"no entry|do not enter|wrong way", 17),
+    (r"no vehicles|closed to (all )?vehicles", 15),
+    (r"double curve|winding|s curve|series of curves", 21),
+    (r"curve.*left|left curve|bend.*left", 19),
+    (r"curve.*right|right curve|bend.*right", 20),
+    (r"bump|uneven", 22),
+    (r"slippery|skid", 23),
+    (r"narrow", 24),
+    (r"road ?work|construction|men at work", 25),
+    (r"traffic (signal|light)", 26),
+    (r"pedestrian", 27),
+    (r"child|school", 28),
+    (r"bicycl|cycl|bike", 29),
+    (r"\bice\b|snow|frost", 30),
+    (r"animal|deer", 31),
+    (r"straight or right|ahead or right", 36),
+    (r"straight or left|ahead or left", 37),
+    (r"turn right", 33),
+    (r"turn left", 34),
+    (r"ahead only|straight ahead|go straight", 35),
+    (r"keep right|pass on (the )?right", 38),
+    (r"keep left|pass on (the )?left", 39),
+    (r"roundabout", 40),
+    (r"caution|danger|warning|attention", 18),
+]
+_SPEED = {20: 0, 30: 1, 50: 2, 60: 3, 70: 4, 80: 5, 100: 7, 120: 8}
+
+
+def match_strict(answer: str) -> int | None:
+    """Class whose full name appears in the answer (longest wins)."""
+    a = _norm(answer)
+    best = None
+    for i, n in enumerate(_NORM_NAMES):
+        if n in a and (best is None or len(n) > len(_NORM_NAMES[best])):
+            best = i
+    return best
+
+
+def match_lenient(answer: str) -> int | None:
+    hit = match_strict(answer)
+    if hit is not None:
+        return hit
+    a = _norm(answer)
+    for pat, cls in _ALIASES[:6]:  # "end of ..." patterns must win over plain speed numbers
+        if re.search(pat, a):
+            return cls
+    m = re.search(r"\b(20|30|50|60|70|80|100|120)\s*(kmh|km|kph|mph)?\b", a)
+    if m and ("speed" in a or m.group(2) or "limit" in a):
+        return _SPEED[int(m.group(1))]
+    for pat, cls in _ALIASES[6:]:
+        if re.search(pat, a):
+            return cls
+    return None

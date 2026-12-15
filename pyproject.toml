@@ -1,0 +1,48 @@
+[project]
+name = "mmllm-ads"
+version = "0.1.0"
+description = "Lightweight MLLM (DeepSeek-VL-1.3B) for decision support in Automated Driving Systems under a 6 GB VRAM budget"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "huggingface_hub>=0.24",
+    "requests>=2.31",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+# Everything needed to reproduce the experiments (GPU machine). Versions pinned to the
+# DeepSeek-VL era (transformers 4.38.x) for a known-compatible stack.
+exp = [
+    "torch==2.2.2",
+    "torchvision==0.17.2",
+    "transformers==4.38.2",
+    "accelerate==0.28.0",
+    "peft==0.10.0",
+    "bitsandbytes==0.43.1",
+    "deepseek_vl @ git+https://github.com/deepseek-ai/DeepSeek-VL.git@681bffb4519856ad27cc17531aacde31ddf6f1a7",
+    "attrdict==2.0.1",
+    "timm==0.9.16",
+    "einops>=0.7",
+    "sentencepiece>=0.1.99",
+    "sentence-transformers==2.7.0",
+    "faiss-cpu>=1.8",
+    "opencv-python-headless>=4.9,<4.11",
+    "pillow>=10",
+    "numpy>=1.26,<2",
+    "nltk>=3.8",
+    "rouge-score>=0.1.2",
+]
+
+[project.scripts]
+mmllm-ads-download = "mmllm_ads.data.download:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["mmllm_ads*"]
+
+[tool.uv]
+# bitsandbytes / torch wheels are Linux x86_64 + CUDA
+environments = ["sys_platform == 'linux'"]
