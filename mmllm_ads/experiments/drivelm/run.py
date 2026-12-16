@@ -141,14 +141,17 @@ def main():
     p.add_argument("--max-steps", type=int)
     p.add_argument("--log-every", type=int, default=50, help="train: log loss/acc every N updates")
     p.add_argument("--resume", action="store_true", help="train: continue after the last completed epoch")
-    p.add_argument("--max-new-tokens", type=int, default=8)
+    p.add_argument("--max-new-tokens", type=int, default=512,
+                   help="SafeAuto eval_custom_predsig_drivelm.py default; generation stops at EOS, "
+                        "and the option letter is parsed from the whole answer")
     p.add_argument("--subset", choices=["safeauto", "all"], default="safeauto",
                    help="safeauto = SafeAuto's 685 evaluated key-frames (thesis protocol); all = 799")
     p.add_argument("--protocol", choices=["single", "safeauto"], default="single",
                    help="single: behaviour question asked alone, training on <=8 QA of all types; "
                         "safeauto: SafeAuto conversations (safe-actions turn, then behaviour)")
-    p.add_argument("--prior-max-new-tokens", type=int, default=64,
-                   help="safeauto protocol: tokens for the model's own safe-actions answer")
+    p.add_argument("--prior-max-new-tokens", type=int, default=512,
+                   help="safeauto protocol: tokens for the model's own safe-actions answer "
+                        "(SafeAuto uses the same 512 for every turn)")
     p.add_argument("--limit", type=int)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", default=None, help="default: checkpoints/drivelm_qlora "
