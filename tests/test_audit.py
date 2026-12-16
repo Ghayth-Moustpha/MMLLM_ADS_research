@@ -84,6 +84,8 @@ class Report(unittest.TestCase):
         self.assertNotIn("_limit", out)
         self.assertIn("| gtsrb | train | 19.5 h, peak 5.40 GB, 78418 updates", out)
         self.assertIn("19.5 h, ~5.4 GB", out)
+        self.assertIn("| bddx | random_guess | 25.0% (chance) | 25.0 |", out)
+        self.assertIn("Chance levels: GTSRB 2.3% (1/43), BDD-X-MCQ 25%, DriveLM behaviour 25%", out)
 
 
 class Provenance(unittest.TestCase):
