@@ -116,39 +116,58 @@ _ALIAS_PAT = {cls: pat for pat, cls in reversed(_ALIASES)}  # first (most specif
 
 # A strict hit on a generic name ('no passing', 'no vehicles', 'turn right ahead') can sit
 # inside a phrase that names a more specific sibling ('no passing for trucks' -> 10).
-# match_lenient re-checks these siblings, in order, before returning the strict hit.
+# match_lenient re-checks these siblings, in order, before returning the strict hit, but only
+# when a sibling match covers the strict mention itself and stays inside its clause: a later
+# sentence that mentions trucks or 'end of no passing' must not relabel a correct answer.
+_CLAUSE_GAP = r"(?:[^.]|\.(?=\d))*"  # any text up to a clause break ('.'), but '3.5' is fine
+
+
+def _clause_pat(pat: str) -> str:
+    return pat.replace(".*", _CLAUSE_GAP)
+
+
 _REFINE_PAT = {
-    42: _ALIAS_PAT[42],
-    41: _ALIAS_PAT[41],
-    10: _ALIAS_PAT[10],
-    16: r"no vehicles.*(3.5|truck|lorr|heavy)|" + _ALIAS_PAT[16],
-    36: _ALIAS_PAT[36],
-    37: _ALIAS_PAT[37],
+    42: _clause_pat(_ALIAS_PAT[42]),
+    41: _clause_pat(_ALIAS_PAT[41]),
+    10: _clause_pat(_ALIAS_PAT[10]),
+    16: _clause_pat(r"no vehicles.*(3.5|truck|lorr|heavy)|" + _ALIAS_PAT[16]),
+    36: _clause_pat(_ALIAS_PAT[36]),
+    37: _clause_pat(_ALIAS_PAT[37]),
 }
 _REFINE = {9: (42, 41, 10), 41: (42,), 15: (16,), 33: (36,), 34: (37,)}
 _SPEED = {20: 0, 30: 1, 50: 2, 60: 3, 70: 4, 80: 5, 100: 7, 120: 8}
+
+
+def _strict_best(a: str) -> tuple[int, int] | None:
+    """(start, class) of the earliest, then longest, whole-word class name in normalised `a`."""
+    best = None  # (start, -len, class)
+    for i, n in enumerate(_NORM_NAMES):
+        m = re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", a)
+        if m and (best is None or (m.start(), -len(n)) < best[:2]):
+            best = (m.start(), -len(n), i)
+    return None if best is None else (best[0], best[2])
 
 
 def match_strict(answer: str) -> int | None:
     """Class whose full name appears in the answer as whole words ('stop' does not match
     'stopping'). The earliest mention wins ('yield to pedestrians' -> Yield); at the same
     position the longest name wins ('end of no passing ...' over 'no passing')."""
-    a = _norm(answer)
-    best = None  # (start, -len, class)
-    for i, n in enumerate(_NORM_NAMES):
-        m = re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", a)
-        if m and (best is None or (m.start(), -len(n)) < best[:2]):
-            best = (m.start(), -len(n), i)
-    return None if best is None else best[2]
+    best = _strict_best(_norm(answer))
+    return None if best is None else best[1]
 
 
 def match_lenient(answer: str) -> int | None:
-    hit = match_strict(answer)
     a = _norm(answer)
-    if hit is not None:
-        for cls in _REFINE.get(hit, ()):
-            if re.search(_REFINE_PAT[cls], a):
-                return cls
+    strict = _strict_best(a)
+    if strict is not None:
+        hit = strict[1]
+        # clause breaks (; : , ! ?) become '.', which _norm keeps, so refinement stays in one clause
+        c = _norm(re.sub(r"[;:,!?]", ".", answer))
+        best = _strict_best(c)
+        if best is not None and best[1] == hit:
+            for cls in _REFINE.get(hit, ()):  # sibling must cover the strict mention itself
+                if any(m.start() <= best[0] < m.end() for m in re.finditer(_REFINE_PAT[cls], c)):
+                    return cls
         return hit
     for pat, cls in _ALIASES[:6]:  # "end of ..." patterns must win over plain speed numbers
         if re.search(pat, a):
