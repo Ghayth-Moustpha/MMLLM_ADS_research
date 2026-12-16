@@ -185,6 +185,24 @@ class TrainerLoop(unittest.TestCase):
         self.assertEqual(s["updates"], 6)  # 2 full + 1 flushed per epoch
         self._check_log(s, 6)
 
+    def test_first_update_and_epoch_end_logged(self):  # gap GC-R4-1 (thesis L8110-8123)
+        exs = [("q", ["img"], "a", True)] * 3
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=2, log_every=50)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self.assertEqual(s["updates"], 6)
+        h = s["history"]
+        self.assertEqual([(r["epoch"], r["update"]) for r in h], [(0, 1), (0, 3), (1, 6)])
+        self.assertEqual(h[0]["step"], 1)  # the single first update, not a 50-update mean
+        self.assertNotIn("epoch_end", h[0])
+        self.assertTrue(h[1]["epoch_end"] and h[2]["epoch_end"])
+        self._check_log(s, 3)
+
+    def test_epoch_end_not_duplicated_after_logged_update(self):
+        exs = [("q", ["img"], "a", True)] * 4
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=1, log_every=2)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self.assertEqual([r["update"] for r in s["history"]], [1, 2, 4])
+
 
 if __name__ == "__main__":
     unittest.main()
