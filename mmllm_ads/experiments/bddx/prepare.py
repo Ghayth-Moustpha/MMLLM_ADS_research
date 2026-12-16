@@ -14,8 +14,8 @@ import argparse
 from multiprocessing import Pool
 from pathlib import Path
 
-from ...common.paths import PROCESSED
-from ...common.utils import seed_everything, write_jsonl
+from ...common.paths import PROCESSED, RESULTS
+from ...common.utils import seed_everything, write_json, write_jsonl
 from . import frames as F
 from .data import EXPECTED, build_mcq, load_records, split_by_clip
 
@@ -94,6 +94,8 @@ def main():
         from .retrieval import SbertRetriever, open_ended_topk_batch
 
         ret = SbertRetriever(train)
+        if test:  # per-query latency of the MCQ retriever (thesis L8836-8838: "less than 10 ms")
+            write_json(RESULTS / "bddx" / "retrieval_latency.json", ret.query_latency(test, 3))
         for split in (train, test):
             for r, hits in zip(split, ret.topk_batch(split, 3)):
                 r["rag"] = [{"action": train[i]["action"], "justification": train[i]["justification"]}
