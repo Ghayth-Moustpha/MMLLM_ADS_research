@@ -72,14 +72,15 @@ def _norm(s: str) -> str:
 
 _NORM_NAMES = [_norm(n) for n in CLASS_NAMES]
 
-# keyword aliases, most specific first (lenient matching for free-form zero-shot answers)
+# keyword aliases, most specific first (lenient matching for free-form zero-shot answers).
+# match_lenient runs _ALIASES[:6] before the speed-number check: widen regexes, do not insert rows.
 _ALIASES: list[tuple[str, int]] = [
     (r"end of no (passing|overtaking).*(3.5|truck|lorr|heavy)", 42),
     (r"end of no (passing|overtaking)", 41),
-    (r"end of (all )?(speed|restriction).*(passing|limits)", 32),
+    (r"end of (all )?(speed|restriction).*(passing|limits)|end of all (restrictions|limits)", 32),
     (r"end of speed limit|end of .*80", 6),
     (r"no (passing|overtaking).*(3.5|truck|lorr|heavy)", 10),
-    (r"(3.5|truck|lorr|heavy).*(prohibit|no |not allowed)", 16),
+    (r"(3.5|truck|lorr|heavy).*(prohibit|no |not allowed)|no (truck|lorr|heavy)", 16),
     (r"no (passing|overtaking)", 9),
     (r"right of way|intersection|crossroad", 11),
     (r"priority road|main road", 12),
@@ -100,8 +101,8 @@ _ALIASES: list[tuple[str, int]] = [
     (r"bicycl|cycl|bike", 29),
     (r"\bice\b|snow|frost", 30),
     (r"animal|deer", 31),
-    (r"straight or right|ahead or right", 36),
-    (r"straight or left|ahead or left", 37),
+    (r"straight (ahead )?or (turn |go )?right|ahead or (turn )?right", 36),
+    (r"straight (ahead )?or (turn |go )?left|ahead or (turn )?left", 37),
     (r"turn right", 33),
     (r"turn left", 34),
     (r"ahead only|straight ahead|go straight", 35),
