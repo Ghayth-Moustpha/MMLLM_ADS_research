@@ -20,7 +20,7 @@ THESIS = {
     ("bddx", "ft_4f"): "40.0%, 1.2 s",
     ("bddx", "ft_4f_rag"): "38.0%, 1.2 s",
     ("bddx", "ft_uniform_pairs"): "52.0%, 3.74 s",
-    ("bddx", "ft_full"): "70.68% [69.1, 72.2], 3.74 s/sample, 0.624 s/pair, 2.5 GB",
+    ("bddx", "ft_full"): "70.68% [69.1, 72.2], 3.74 s/sample, 0.624 s/pair, 2.5 GB, unanimous 74.1%, clear-majority 19.3%",
     ("bddx", "llava7b_q4_0"): "49.14% [47.4, 50.9], 3.20 s, 4.1 GB",
     ("bddx", "open_action_1f"): "B1 10.24 R-L 10.80 M 7.75",
     ("bddx", "open_action_justification_1f"): "B1 13.00 R-L 13.71 M 10.04",
@@ -79,6 +79,9 @@ def _fmt(m: dict) -> str:
             if m.get("mean_pair_latency_s") is not None:
                 lat += f", {m['mean_pair_latency_s']:.3f} s/pair"
             parts.append(lat)
+        if m.get("unanimous_frac") is not None:  # pair voting (thesis L8853-8856)
+            parts.append(f"unanimous {100 * m['unanimous_frac']:.1f}%, "
+                         f"clear-majority {100 * m['clear_majority_frac']:.1f}%")
     eff = m.get("efficiency") or {}
     if eff.get("mean_latency_ms"):
         parts.append(f"{eff['mean_latency_ms']:.0f} ms")

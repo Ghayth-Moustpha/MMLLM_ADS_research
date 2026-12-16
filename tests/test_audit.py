@@ -52,6 +52,9 @@ class Report(unittest.TestCase):
         m.update(mean_pair_latency_s=0.5, peak_gpu_mem_gb_nvidia_smi=4.1)
         self.assertIn("1.10 s/sample, 0.500 s/pair", R._fmt(m))
         self.assertIn("4.10 GB (nvidia-smi)", R._fmt(m))
+        self.assertNotIn("unanimous", R._fmt(m))
+        m.update(unanimous_frac=0.741, clear_majority_frac=0.193)
+        self.assertIn("unanimous 74.1%, clear-majority 19.3%", R._fmt(m))
 
     def test_ratios(self):
         ms = {"vit_base16": {"accuracy": 0.930, "efficiency": {"mean_latency_ms": 21, "peak_vram_allocated_gb": 0.36}},
