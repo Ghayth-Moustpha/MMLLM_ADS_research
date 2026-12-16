@@ -42,7 +42,9 @@ def evaluate(args, items, tag: str):
         with meter.time():
             ans = deepseek.generate(vlm, PROMPT, [img], max_new_tokens=args.max_new_tokens)
         ps, pl = match_strict(ans), match_lenient(ans)
-        rows.append({"path": path, "label": label, "answer": ans, "pred_strict": ps, "pred_lenient": pl})
+        n_tok = len(vlm.tokenizer.encode(ans, add_special_tokens=False))  # re-tokenised answer length
+        rows.append({"path": path, "label": label, "answer": ans, "answer_tokens": n_tok,
+                     "pred_strict": ps, "pred_lenient": pl})
         if i % 200 == 0:
             print(f"[{i}/{len(items)}] gt={CLASS_NAMES[label]!r} ans={ans!r}", flush=True)
 
@@ -55,6 +57,7 @@ def evaluate(args, items, tag: str):
     for mode in ("strict", "lenient"):
         res[f"per_class_{mode}"] = per_class_counts(rows, mode)
     res["efficiency"] = meter.report()
+    res["answer_tokens_mean"] = sum(r["answer_tokens"] for r in rows) / max(1, len(rows))
     res.update(run_info(args))
     out = RESULTS / "gtsrb" / tag
     write_jsonl(out / "predictions.jsonl", rows)
@@ -95,10 +98,14 @@ def main():
     p.add_argument("--resume", action="store_true", help="train: continue after the last completed epoch")
     p.add_argument("--limit", type=int, help="evaluate on the first N items only (smoke test)")
     p.add_argument("--full", action="store_true", help="zeroshot on the full test set instead of the 215 subset")
-    p.add_argument("--max-new-tokens", type=int, default=32)
+    p.add_argument("--max-new-tokens", type=int, default=None,
+                   help="default: 512 for zeroshot (DeepSeek-VL's upstream default; stops at EOS), "
+                        "32 for eval (the fine-tuned model emits a short class name + EOS)")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", default=CHECKPOINTS / "gtsrb_qlora")
     a = p.parse_args()
+    if a.max_new_tokens is None:
+        a.max_new_tokens = 512 if a.cmd == "zeroshot" else 32
     seed_everything(a.seed)
 
     if a.cmd == "train":
