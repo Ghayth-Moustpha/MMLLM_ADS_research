@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 
 SBERT_MODEL = "sentence-transformers/all-mpnet-base-v2"
 
@@ -39,6 +40,25 @@ class SbertRetriever:
             hits = [int(i) for i in row if i >= 0 and self.recs[int(i)]["clip"] != r["clip"]]
             out.append(hits[:k])
         return out
+
+    def query_latency(self, recs: list[dict], k: int = 3, n: int = 200) -> dict:
+        """Single-query retrieval latency (encode one action + index search), thesis L8836-8838: <10 ms."""
+        ts = []
+        for r in recs[:n]:
+            t = time.perf_counter()
+            q = self.model.encode([r["action"]], normalize_embeddings=True, show_progress_bar=False,
+                                  convert_to_numpy=True).astype("float32")
+            self.index.search(q, k + 1)
+            ts.append(1000 * (time.perf_counter() - t))
+        return {**latency_stats(ts), "device": str(getattr(self.model, "device", ""))}
+
+
+def latency_stats(ts: list[float]) -> dict:
+    """mean / p95 (nearest rank) / n of a list of latencies in ms."""
+    if not ts:
+        return {"mean_ms": None, "p95_ms": None, "n": 0}
+    s = sorted(ts)
+    return {"mean_ms": sum(s) / len(s), "p95_ms": s[max(0, math.ceil(0.95 * len(s)) - 1)], "n": len(s)}
 
 
 def _words(s: str) -> set[str]:

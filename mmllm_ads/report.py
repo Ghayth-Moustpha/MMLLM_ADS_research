@@ -140,6 +140,12 @@ def main():
     lines.append(f"| bddx | random_guess | {100 * CHANCE['bddx']:.1f}% (chance) | 25.0 |")
     lines += ["", f"Chance levels: GTSRB {100 * CHANCE['gtsrb']:.1f}% (1/43), BDD-X-MCQ {100 * CHANCE['bddx']:.0f}%, "
                   f"DriveLM behaviour {100 * CHANCE['drivelm']:.0f}%"]
+    rl = RESULTS / "bddx" / "retrieval_latency.json"
+    if rl.exists():
+        r = json.loads(rl.read_text())
+        if r.get("mean_ms") is not None:
+            lines += ["", f"BDD-X MCQ retrieval latency: mean {r['mean_ms']:.1f} ms, p95 {r['p95_ms']:.1f} ms "
+                          f"per query (n={r['n']}, {r.get('device', '')}) (thesis: <10 ms)"]
     ratios = _gtsrb_ratios(gtsrb)
     if ratios:
         lines += ["", ratios]

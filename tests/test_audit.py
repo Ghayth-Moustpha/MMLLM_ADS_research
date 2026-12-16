@@ -91,6 +91,37 @@ class Report(unittest.TestCase):
         self.assertIn("Chance levels: GTSRB 2.3% (1/43), BDD-X-MCQ 25%, DriveLM behaviour 25%", out)
 
 
+class RetrievalLatency(unittest.TestCase):  # finding CC-06
+    def test_stats_and_query_latency(self):
+        from mmllm_ads.experiments.bddx import retrieval as RT
+        self.assertEqual(RT.latency_stats([]), {"mean_ms": None, "p95_ms": None, "n": 0})
+        st = RT.latency_stats([float(i) for i in range(1, 21)])
+        self.assertEqual((st["mean_ms"], st["p95_ms"], st["n"]), (10.5, 19.0, 20))
+
+        class Arr(list):
+            def astype(self, t):
+                return self
+        ret = RT.SbertRetriever.__new__(RT.SbertRetriever)
+        ret.model = mock.Mock(device="cpu", encode=mock.Mock(return_value=Arr([[0.0]])))
+        ret.index = mock.Mock()
+        out = ret.query_latency([{"action": "a"}] * 5, k=3, n=3)
+        self.assertEqual((out["n"], out["device"]), (3, "cpu"))
+        self.assertEqual(ret.index.search.call_count, 3)
+        self.assertEqual(ret.index.search.call_args[0][1], 4)
+
+    def test_report_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            res = Path(d, "results")
+            (res / "bddx").mkdir(parents=True)
+            (res / "bddx" / "retrieval_latency.json").write_text(json.dumps(
+                {"mean_ms": 7.25, "p95_ms": 9.5, "n": 200, "device": "cuda:0"}))
+            with mock.patch.object(R, "RESULTS", res), mock.patch.object(R, "CHECKPOINTS", Path(d, "ck")), \
+                    mock.patch("builtins.print"):
+                R.main()
+            out = (res / "SUMMARY.md").read_text()
+        self.assertIn("retrieval latency: mean 7.2 ms, p95 9.5 ms per query (n=200, cuda:0) (thesis: <10 ms)", out)
+
+
 class Provenance(unittest.TestCase):
     def test_run_info(self):
         import argparse

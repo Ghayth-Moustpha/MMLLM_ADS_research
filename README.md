@@ -52,7 +52,7 @@ The experiment scripts are idempotent: a step is skipped when its `metrics.json`
 * `prepare`: SafeAuto's processed BDD-X (`BDDX_Processed` only) with its 11 broken clips dropped, giving **16,390** samples (identical to SafeAuto's `conversation_bddx_train.json`). Split 80/20 by clip with seed 42 (**13,112 / 3,278**, checked offline against the real annotations). The 2,123-sample `BDDX_Test` split is not used, as the thesis states.
 * Each justification becomes 4 options: the correct one plus 3 distractors from the same action category, taken from other clips. The options are shuffled.
 * Frames are cached once per clip: 4 chosen by sensor signals, 4 uniform, and 2 for the open-ended run.
-* Retrieval: Sentence-BERT `all-mpnet-base-v2` with a FAISS index, top-3 text-only (action, justification) examples, training split only.
+* Retrieval: Sentence-BERT `all-mpnet-base-v2` with a FAISS index, top-3 text-only (action, justification) examples, training split only. Neighbours are precomputed in `prepare`, which also times 200 single test queries (encode + search) into `results/bddx/retrieval_latency.json` to check the thesis's "less than 10 ms".
 * Inference: all 6 pairs of the 4 frames. Options are re-shuffled for each pair, the model answers with one letter, and the 6 answers are combined by majority vote.
 * Training: 8-bit QLoRA (same LoRA config), 3 epochs, LR 1e-4, batch 1 with gradient accumulation 4. The loss covers only the answer letter.
 * Presets in `run.py --setting` map to the rows of Tables 10 and 11: `zs_4f, zs_4f_rag, zs_full, ft_4f, ft_4f_rag, ft_uniform_pairs, ft_full`.
@@ -121,7 +121,7 @@ tests/             CPU-only unit tests:  python -m unittest discover -s tests
 ## 6. What has been verified without a GPU
 
 No packages were installed and no data was downloaded while writing this repo. The following was checked offline:
-* 29 CPU unit tests (`python -m unittest discover -s tests`; one skips without torch). The training loop's bookkeeping (loss log, multi-turn examples, resume) runs against torch stand-ins. The Wilson CIs reproduce the thesis's intervals exactly, and the seeded split gives 13,112 / 3,278.
+* 31 CPU unit tests (`python -m unittest discover -s tests`; one skips without torch). The training loop's bookkeeping (loss log, multi-turn examples, resume) runs against torch stand-ins. The Wilson CIs reproduce the thesis's intervals exactly, and the seeded split gives 13,112 / 3,278.
 * The BDD-X split, categories and MCQ builder were run on SafeAuto's real 16,390 annotations. Result: 13,112 / 3,278; every test item has 4 distinct same-category options; answer letters are balanced (A 809, B 853, C 813, D 803).
 * The DriveLM loader and scorer were run on SafeAuto's real answer files: 685 / 799 key-frames, behaviour-question text identical to SafeAuto's, and a perfect predictor scores 685/685.
 * The DeepSeek-VL chat template is byte-identical to upstream `get_prompt()`.
