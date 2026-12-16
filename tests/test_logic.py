@@ -34,7 +34,7 @@ class Stats(unittest.TestCase):
 class Gtsrb(unittest.TestCase):
     def test_matching(self):
         self.assertEqual(G.match_strict("This is a Speed limit (50km/h) sign."), 2)
-        self.assertEqual(G.match_strict("End of speed limit (80km/h)"), 6)  # longest wins over 'Speed limit (80km/h)'
+        self.assertEqual(G.match_strict("End of speed limit (80km/h)"), 6)  # earliest/longest wins over 'Speed limit (80km/h)'
         self.assertEqual(G.match_lenient("The speed limit is 100 km/h"), 7)
         self.assertEqual(G.match_lenient("It means you must stop."), 14)
         self.assertEqual(G.match_lenient("Give way to other traffic"), 13)

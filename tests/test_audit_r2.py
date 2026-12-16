@@ -149,6 +149,32 @@ class GtsrbLenientPhrasings(unittest.TestCase):  # finding GDD-2
             self.assertEqual(G.match_lenient(text), cls, text)
 
 
+class GtsrbIntersectionAndBoundaries(unittest.TestCase):  # finding GDD-R2-1
+    def test_lenient(self):
+        from mmllm_ads.experiments.gtsrb import data as G
+        cases = {"This sign indicates a roundabout intersection.": 40,
+                 "Traffic lights ahead at the intersection": 26,
+                 "Turn right at the next intersection": 33,
+                 "Go straight through the intersection": 35,
+                 "Keep left at the intersection": 39,
+                 "Right-of-way at the next intersection": 11,
+                 "You have the right of way": 11,
+                 "Dangerous crossroads ahead": 11,
+                 "This is a yield to pedestrians sign": 13}
+        for text, cls in cases.items():
+            self.assertEqual(G.match_lenient(text), cls, text)
+        self.assertNotEqual(G.match_lenient("No stopping"), 14)
+
+    def test_strict(self):
+        from mmllm_ads.experiments.gtsrb import data as G
+        self.assertIsNone(G.match_strict("No stopping"))
+        self.assertEqual(G.match_strict("This is a yield to pedestrians sign"), 13)
+        self.assertEqual(G.match_strict("No passing for vehicles over 3.5 metric tons"), 10)
+        self.assertEqual(G.match_strict("End of no passing by vehicles over 3.5 metric tons"), 42)
+        for i, name in enumerate(G.CLASS_NAMES):
+            self.assertEqual(G.match_strict(name), i, name)
+
+
 class BddxLimitedPrepare(unittest.TestCase):  # finding SRD-1
     def setUp(self):
         for m in ("mmllm_ads.experiments.bddx.run", "mmllm_ads.experiments.bddx.prompts"):

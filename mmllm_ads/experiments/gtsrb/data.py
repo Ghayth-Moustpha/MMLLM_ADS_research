@@ -82,7 +82,7 @@ _ALIASES: list[tuple[str, int]] = [
     (r"no (passing|overtaking).*(3.5|truck|lorr|heavy)", 10),
     (r"(3.5|truck|lorr|heavy).*(prohibit|no |not allowed)|no (truck|lorr|heavy)", 16),
     (r"no (passing|overtaking)", 9),
-    (r"right of way|intersection|crossroad", 11),
+    (r"right of way", 11),  # generic 'intersection' is near the end (roundabout, turn, ... first)
     (r"priority road|main road", 12),
     (r"yield|give way", 13),
     (r"\bstop\b", 14),
@@ -109,19 +109,23 @@ _ALIASES: list[tuple[str, int]] = [
     (r"keep right|pass on (the )?right", 38),
     (r"keep left|pass on (the )?left", 39),
     (r"roundabout", 40),
+    (r"intersection|crossroad", 11),
     (r"\bcaution\b", 18),  # not 'danger/warning': every triangle sign is a warning sign
 ]
 _SPEED = {20: 0, 30: 1, 50: 2, 60: 3, 70: 4, 80: 5, 100: 7, 120: 8}
 
 
 def match_strict(answer: str) -> int | None:
-    """Class whose full name appears in the answer (longest wins)."""
+    """Class whose full name appears in the answer as whole words ('stop' does not match
+    'stopping'). The earliest mention wins ('yield to pedestrians' -> Yield); at the same
+    position the longest name wins ('end of no passing ...' over 'no passing')."""
     a = _norm(answer)
-    best = None
+    best = None  # (start, -len, class)
     for i, n in enumerate(_NORM_NAMES):
-        if n in a and (best is None or len(n) > len(_NORM_NAMES[best])):
-            best = i
-    return best
+        m = re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", a)
+        if m and (best is None or (m.start(), -len(n)) < best[:2]):
+            best = (m.start(), -len(n), i)
+    return None if best is None else best[2]
 
 
 def match_lenient(answer: str) -> int | None:
