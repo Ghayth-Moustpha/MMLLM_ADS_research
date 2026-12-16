@@ -134,7 +134,8 @@ def cmd_train(a):
             yield mcq_prompt(r["action"], opts, r.get("rag", []), 2), imgs, ans, False
 
     cfg = TrainConfig(out_dir=str(a.out), epochs=a.epochs, lr=a.lr, grad_accum=a.grad_accum,
-                      max_steps=a.max_steps, seed=a.seed, resume=a.resume)
+                      max_steps=a.max_steps, seed=a.seed, resume=a.resume,
+                      log_every=a.log_every)
     train(vlm, epoch_iter, len(recs), cfg)
 
 
@@ -175,6 +176,7 @@ def main():
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--grad-accum", type=int, default=4)
     p.add_argument("--max-steps", type=int)
+    p.add_argument("--log-every", type=int, default=50, help="train: log loss/acc every N updates")
     p.add_argument("--resume", action="store_true", help="train: continue after the last completed epoch")
     p.add_argument("--max-new-tokens", type=int, default=4)
     p.add_argument("--variant", choices=list(OPEN_PROMPTS), default="why")
