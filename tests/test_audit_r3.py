@@ -91,3 +91,39 @@ class DownloadNoExtractNotStamped(unittest.TestCase):  # finding DATA-TRACE-1
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GtsrbLenientEarliestMention(unittest.TestCase):  # findings XC-R2-1, TD-R2-1
+    def test_trailing_advice_does_not_relabel(self):
+        from mmllm_ads.experiments.gtsrb import data as G
+        cases = {
+            "Pedestrian crossing ahead, yield to pedestrians.": 27,
+            "This sign indicates a pedestrian crossing ahead. Drivers should reduce their speed "
+            "and be prepared to stop within 50 meters.": 27,
+            "A roundabout. Give way to traffic in the roundabout.": 40,
+            "Bicycle crossing. Cyclists may cross; reduce speed to 30.": 29,
+            "This sign indicates a roundabout ahead. Vehicles must turn right and travel "
+            "counterclockwise.": 40,
+            "The traffic sign indicates a speed limit of 50 kilometers per hour. This means drivers "
+            "must not exceed 50 km/h in this area, which helps ensure the safety of pedestrians "
+            "and other road users.": 2,
+            "This sign indicates a speed limit of 100 km/h. Drivers should slow down and be "
+            "prepared to stop if necessary.": 7,
+            "The sign shows a bicycle symbol, indicating a bicycle crossing. Drivers should watch "
+            "for cyclists and yield to them.": 29,
+            "The speed limit is 30 km/h. This sign is commonly found near schools and areas with "
+            "children crossing.": 1,
+        }
+        for text, cls in cases.items():
+            self.assertEqual(G.match_lenient(text), cls, text)
+
+    def test_specificity_and_regressions(self):
+        from mmllm_ads.experiments.gtsrb import data as G
+        cases = {"speed limit 50 km/h": 2, "end of no passing by trucks": 42,
+                 "yield to pedestrians": 13, "go straight or right": 36,
+                 "Caution, slippery road ahead": 23, "Caution: road work ahead": 25,
+                 "Caution sign": 18, "School zone, speed limit 30": 1, "Near a school": 28,
+                 "This is a speed limit sign. It shows 50.": 2,
+                 "End of speed limit 80 km/h": 6, "Vehicles over 3.5 tons prohibited": 16}
+        for text, cls in cases.items():
+            self.assertEqual(G.match_lenient(text), cls, text)
