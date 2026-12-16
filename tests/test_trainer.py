@@ -202,6 +202,24 @@ class TrainerLoop(unittest.TestCase):
         cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=1, log_every=2)
         s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
         self.assertEqual([r["update"] for r in s["history"]], [1, 2, 4])
+        self.assertTrue(s["history"][-1]["epoch_end"])  # the update-4 record is the epoch's end point
+
+    def test_max_steps_mid_epoch_marked_truncated(self):  # finding R5-REG-1
+        exs = [("q", ["img"], "a", True)] * 4
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=2, max_steps=3, log_every=50)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        h = s["history"]
+        self.assertEqual([r["update"] for r in h], [1, 3])
+        self.assertTrue(h[-1]["truncated"])
+        self.assertNotIn("epoch_end", h[-1])
+
+    def test_max_steps_at_epoch_boundary_is_epoch_end(self):  # finding R5-REG-1
+        exs = [("q", ["img"], "a", True)] * 4
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=2, max_steps=4, log_every=50)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        h = s["history"]
+        self.assertTrue(h[-1]["epoch_end"])
+        self.assertNotIn("truncated", h[-1])
 
 
 if __name__ == "__main__":

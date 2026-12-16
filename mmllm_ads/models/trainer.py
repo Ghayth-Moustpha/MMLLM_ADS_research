@@ -139,6 +139,7 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
         return bool(cfg.max_steps and update >= cfg.max_steps)
 
     for epoch in range(start_epoch, start_epoch if done else cfg.epochs):
+        ep_steps, cut = 0, False
         for ex in examples_for_epoch(epoch):
             content, images, answer, add_eos = ex[:4]
             turns = ex[4] if len(ex) > 4 else ()  # earlier (user, assistant) turns; `history` is the log
@@ -151,6 +152,7 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
             run_loss += loss_full.item()
             run_n += 1
             step += 1
+            ep_steps += 1
             win += 1
             if win == cfg.grad_accum:
                 win = 0
@@ -161,7 +163,7 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
                 opt.zero_grad(set_to_none=True)
                 sched.step()
                 if _after_update(epoch):
-                    done = True
+                    done, cut = True, True
                     break
         if win and not done:  # flush a partial accumulation window at epoch end
             scaler.unscale_(opt)
@@ -175,8 +177,13 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
             sched.step()
             win = 0
             done = _after_update(epoch)  # same logging / max_steps cap as a full window
-        if run_n:  # end-of-epoch running mean, so each epoch's last record is its end point
-            _log(epoch, epoch_end=True)
+        # The epoch's last record is flagged epoch_end only if the whole epoch ran; one cut short by
+        # max_steps is flagged truncated, so the report never shows a partial epoch as its end point.
+        flag = {"truncated": True} if cut and ep_steps < n_examples else {"epoch_end": True}
+        if run_n:  # end-of-epoch running mean
+            _log(epoch, **flag)
+        elif history and history[-1].get("epoch") == epoch and history[-1].get("update") == update:
+            history[-1].update(flag)  # the last update was just logged (log_every); flag that record
         model.save_pretrained(out / f"epoch{epoch + 1}")
         torch.save({"opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
                     "epoch": epoch + 1, "step": step, "update": update, "history": history,

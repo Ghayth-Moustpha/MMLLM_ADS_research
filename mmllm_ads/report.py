@@ -94,6 +94,16 @@ def _fmt(m: dict) -> str:
     return ", ".join(parts)
 
 
+def _fmt_epoch(e: int, r: dict) -> str:
+    """'end' only for a trainer-flagged end-of-epoch record; a max_steps-truncated epoch or an
+    old log (before end-of-epoch records existed) shows its last logged update instead."""
+    vals = f"loss {r['loss']:.3f}/acc {r['acc']:.3f}"
+    if r.get("epoch_end"):
+        return f"ep{e + 1} end {vals}"
+    at = f" (update {r['update']})" if "update" in r else ""
+    return f"ep{e + 1} {'truncated' if r.get('truncated') else 'last logged'}{at} {vals}"
+
+
 def _fmt_train(t: dict) -> str:
     parts = []
     if t.get("train_time_s") is not None:
@@ -105,10 +115,9 @@ def _fmt_train(t: dict) -> str:
     hist = t.get("history") or []
     if hist:
         parts.append(f"loss {hist[0]['loss']:.3f}->{hist[-1]['loss']:.3f}, acc {hist[0]['acc']:.3f}->{hist[-1]['acc']:.3f}")
-        ends = {r["epoch"]: r for r in hist if "epoch" in r}  # last record of each epoch (logged at epoch end)
-        if ends:
-            parts.append("; ".join(f"ep{e + 1} end loss {r['loss']:.3f}/acc {r['acc']:.3f}"
-                                   for e, r in sorted(ends.items())))
+        last = {r["epoch"]: r for r in hist if "epoch" in r}  # last record of each epoch
+        if last:
+            parts.append("; ".join(_fmt_epoch(e, r) for e, r in sorted(last.items())))
     lora = t.get("lora") or {}
     if lora.get("trainable") and lora.get("total"):
         parts.append(f"{lora['trainable']:,} / {lora['total']:,} trainable "

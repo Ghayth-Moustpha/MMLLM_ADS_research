@@ -43,8 +43,22 @@ class TrainRowEpochEndsAndParams(unittest.TestCase):  # gap GC-R4-1 (thesis L788
     def test_old_log_without_total(self):
         log = {"history": [{"epoch": 0, "loss": 1.0, "acc": 0.5}], "lora": {"trainable": 10}}
         row = R._fmt_train(log)
-        self.assertIn("ep1 end loss 1.000/acc 0.500", row)
+        self.assertIn("ep1 last logged loss 1.000/acc 0.500", row)
+        self.assertNotIn("end loss", row)
         self.assertNotIn("trainable", row)
+
+    def test_unflagged_last_record_not_called_end(self):  # finding R5-REG-1 (log before d8ed3db)
+        hist = [{"epoch": 0, "update": 1, "loss": 2.0, "acc": 0.7},
+                {"epoch": 0, "update": 50, "loss": 0.1, "acc": 0.95}]
+        row = R._fmt_train({"history": hist})
+        self.assertIn("ep1 last logged (update 50) loss 0.100/acc 0.950", row)
+        self.assertNotIn("end loss", row)
+
+    def test_flagged_and_truncated_epochs(self):  # finding R5-REG-1
+        hist = [{"epoch": 0, "update": 70, "loss": 0.025, "acc": 0.992, "epoch_end": True},
+                {"epoch": 1, "update": 90, "loss": 0.02, "acc": 0.99, "truncated": True}]
+        row = R._fmt_train({"history": hist})
+        self.assertIn("ep1 end loss 0.025/acc 0.992; ep2 truncated (update 90) loss 0.020/acc 0.990", row)
 
 
 class OpenEndedBleu23(unittest.TestCase):  # gap BDDX-COV-1 (thesis ~L9336-9364, Table 12)
