@@ -72,8 +72,10 @@ def _norm(s: str) -> str:
 
 _NORM_NAMES = [_norm(n) for n in CLASS_NAMES]
 
-# keyword aliases, most specific first (lenient matching for free-form zero-shot answers).
-# match_lenient runs _ALIASES[:6] before the speed-number check: widen regexes, do not insert rows.
+# keyword aliases for lenient matching of free-form zero-shot answers. match_lenient takes the
+# earliest mention in a sentence; table order (most specific first) only decides between
+# overlapping matches. The speed number ranks right after the six 'end of ...' rows: widen
+# those regexes, do not insert rows above them.
 _ALIASES: list[tuple[str, int]] = [
     (r"end of (the )?no (passing|overtaking).*(3.5|truck|lorr|heavy)", 42),
     (r"end of (the )?no (passing|overtaking)", 41),
@@ -82,7 +84,7 @@ _ALIASES: list[tuple[str, int]] = [
     (r"no (passing|overtaking).*(3.5|truck|lorr|heavy)", 10),
     (r"(3.5|truck|lorr|heavy).*(prohibit|no |not allowed)|no (truck|lorr|heavy)", 16),
     (r"no (passing|overtaking)", 9),
-    (r"right of way", 11),  # generic 'intersection' is near the end (roundabout, turn, ... first)
+    (r"right of way", 11),  # bare 'intersection' is a weak alias (see _WEAK_ALIASES)
     (r"priority road|main road", 12),
     (r"yield|give way", 13),
     (r"\bstop\b", 14),
@@ -97,7 +99,7 @@ _ALIASES: list[tuple[str, int]] = [
     (r"road ?work|construction|men at work", 25),
     (r"traffic (signal|light)", 26),
     (r"pedestrian", 27),
-    (r"child|school", 28),
+    (r"child", 28),
     (r"bicycl|cycl|bike", 29),
     (r"\bice\b|snow|frost", 30),
     (r"animal|deer", 31),
@@ -109,6 +111,10 @@ _ALIASES: list[tuple[str, int]] = [
     (r"keep right|pass on (the )?right", 38),
     (r"keep left|pass on (the )?left", 39),
     (r"roundabout", 40),
+]
+# generic words, used only when a sentence has no other signal ('Caution, slippery road' -> 23)
+_WEAK_ALIASES: list[tuple[str, int]] = [
+    (r"\bschool", 28),
     (r"intersection|crossroad", 11),
     (r"\bcaution\b", 18),  # not 'danger/warning': every triangle sign is a warning sign
 ]
@@ -156,26 +162,60 @@ def match_strict(answer: str) -> int | None:
     return None if best is None else best[1]
 
 
-def match_lenient(answer: str) -> int | None:
-    a = _norm(answer)
+# Sentence breaks for match_lenient: '.', '!', '?' or a newline, but not the '.' in '3.5'.
+_SENT_SPLIT = r"\.(?!\d)|(?<!\d)\.|[!?\n]"
+_SPEED_RE = r"\b(20|30|50|60|70|80|100|120)\s*(kmh|km|kph|mph)?\b"
+
+
+def _lenient_candidates(a: str, speed_ctx: bool) -> list[tuple[int, int, float, int]]:
+    """(start, end, rank, class) for every signal in normalised sentence `a`. rank orders
+    specificity: strict class name (-1), then _ALIASES rows in table order, with the speed
+    number slotted after the six 'end of ...' rows (5.5)."""
+    cands = []
     strict = _strict_best(a)
     if strict is not None:
-        hit = strict[1]
-        # clause breaks (; : , ! ?) become '.', which _norm keeps, so refinement stays in one clause
-        c = _norm(re.sub(r"[;:,!?]", ".", answer))
-        best = _strict_best(c)
-        if best is not None and best[1] == hit:
-            for cls in _REFINE.get(hit, ()):  # sibling must cover the strict mention itself
-                if any(m.start() <= best[0] < m.end() for m in re.finditer(_REFINE_PAT[cls], c)):
-                    return cls
-        return hit
-    for pat, cls in _ALIASES[:6]:  # "end of ..." patterns must win over plain speed numbers
-        if re.search(pat, a):
-            return cls
-    m = re.search(r"\b(20|30|50|60|70|80|100|120)\s*(kmh|km|kph|mph)?\b", a)
-    if m and ("speed" in a or m.group(2) or "limit" in a):
-        return _SPEED[int(m.group(1))]
-    for pat, cls in _ALIASES[6:]:
-        if re.search(pat, a):
-            return cls
+        cands.append((strict[0], strict[0] + len(_NORM_NAMES[strict[1]]), -1, strict[1]))
+    for r, (pat, cls) in enumerate(_ALIASES):
+        m = re.search(pat, a)
+        if m:
+            cands.append((m.start(), m.end(), r, cls))
+    m = re.search(_SPEED_RE, a)
+    if m and (speed_ctx or m.group(2)):
+        cands.append((m.start(), m.end(), 5.5, _SPEED[int(m.group(1))]))
+    return cands
+
+
+def _refine_strict(sentence: str, hit: int) -> int:
+    # clause breaks (; : , ! ?) become '.', which _norm keeps, so refinement stays in one clause
+    c = _norm(re.sub(r"[;:,!?]", ".", sentence))
+    best = _strict_best(c)
+    if best is not None and best[1] == hit:
+        for cls in _REFINE.get(hit, ()):  # sibling must cover the strict mention itself
+            if any(m.start() <= best[0] < m.end() for m in re.finditer(_REFINE_PAT[cls], c)):
+                return cls
+    return hit
+
+
+def match_lenient(answer: str) -> int | None:
+    """Alias matching for free-form answers. Sentences are scored in order and the first one
+    with any signal decides, so trailing advice ('... be prepared to stop', '... safety of
+    pedestrians') never relabels the sign named first. Inside a sentence the earliest mention
+    wins ('Pedestrian crossing ahead, yield to pedestrians' -> 27); a later signal whose span
+    overlaps the earliest one wins only if it is more specific ('go straight or right' -> 36,
+    'no passing for trucks' -> 10). Weak generic words (_WEAK_ALIASES: caution, intersection,
+    school) count only when the sentence has no other signal."""
+    speed_ctx = bool(re.search(r"speed|limit", _norm(answer)))
+    for sent in re.split(_SENT_SPLIT, answer):
+        a = _norm(sent)
+        if not a:
+            continue
+        cands = _lenient_candidates(a, speed_ctx)
+        if cands:
+            first = min(cands)
+            overl = [c for c in cands if c[0] < first[1] and first[0] < c[1]]
+            _, _, rank, hit = min(overl, key=lambda c: (c[2], c[0]))
+            return _refine_strict(sent, hit) if rank == -1 else hit
+        for pat, cls in _WEAK_ALIASES:
+            if re.search(pat, a):
+                return cls
     return None
