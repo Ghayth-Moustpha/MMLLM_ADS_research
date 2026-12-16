@@ -112,7 +112,7 @@ _ALIASES: list[tuple[str, int]] = [
     (r"keep left|pass on (the )?left", 39),
     (r"roundabout", 40),
 ]
-# generic words, used only when a sentence has no other signal ('Caution, slippery road' -> 23)
+# generic words, used only when no sentence of the answer has another signal ('Caution, slippery road' -> 23)
 _WEAK_ALIASES: list[tuple[str, int]] = [
     (r"\bschool", 28),
     (r"intersection|crossroad", 11),
@@ -167,10 +167,13 @@ _SENT_SPLIT = r"\.(?!\d)|(?<!\d)\.|[!?\n]"
 _SPEED_RE = r"\b(20|30|50|60|70|80|100|120)\s*(kmh|km|kph|mph)?\b"
 
 
-def _lenient_candidates(a: str, speed_ctx: bool) -> list[tuple[int, int, float, int]]:
-    """(start, end, rank, class) for every signal in normalised sentence `a`. rank orders
-    specificity: strict class name (-1), then _ALIASES rows in table order, with the speed
-    number slotted after the six 'end of ...' rows (5.5)."""
+def _lenient_candidates(a: str) -> tuple[list[tuple[int, int, float, int]], int | None]:
+    """(start, end, rank, class) for every strong signal in normalised sentence `a`, plus a
+    deferred speed class. rank orders specificity: strict class name (-1), then _ALIASES rows
+    in table order, with the speed number slotted after the six 'end of ...' rows (5.5). A
+    speed number is strong only with a unit or when its own sentence says speed/limit; a bare
+    number is returned as the deferred class, which match_lenient uses only if no sentence has
+    a strong signal ('The sign shows 80 crossed out. End of speed limit 80.' -> 6)."""
     cands = []
     strict = _strict_best(a)
     if strict is not None:
@@ -179,10 +182,14 @@ def _lenient_candidates(a: str, speed_ctx: bool) -> list[tuple[int, int, float, 
         m = re.search(pat, a)
         if m:
             cands.append((m.start(), m.end(), r, cls))
+    deferred = None
     m = re.search(_SPEED_RE, a)
-    if m and (speed_ctx or m.group(2)):
-        cands.append((m.start(), m.end(), 5.5, _SPEED[int(m.group(1))]))
-    return cands
+    if m:
+        if m.group(2) or re.search(r"speed|limit", a):
+            cands.append((m.start(), m.end(), 5.5, _SPEED[int(m.group(1))]))
+        else:
+            deferred = _SPEED[int(m.group(1))]
+    return cands, deferred
 
 
 def _refine_strict(sentence: str, hit: int) -> int:
@@ -198,24 +205,30 @@ def _refine_strict(sentence: str, hit: int) -> int:
 
 def match_lenient(answer: str) -> int | None:
     """Alias matching for free-form answers. Sentences are scored in order and the first one
-    with any signal decides, so trailing advice ('... be prepared to stop', '... safety of
-    pedestrians') never relabels the sign named first. Inside a sentence the earliest mention
-    wins ('Pedestrian crossing ahead, yield to pedestrians' -> 27); a later signal whose span
-    overlaps the earliest one wins only if it is more specific ('go straight or right' -> 36,
-    'no passing for trucks' -> 10). Weak generic words (_WEAK_ALIASES: caution, intersection,
-    school) count only when the sentence has no other signal."""
+    with a strong signal (class name, alias, or speed number with a unit or a speed/limit word
+    in the same sentence) decides, so trailing advice ('... be prepared to stop', '... safety
+    of pedestrians') never relabels the sign named first. Inside a sentence the earliest
+    mention wins ('Pedestrian crossing ahead, yield to pedestrians' -> 27); a later signal
+    whose span overlaps the earliest one wins only if it is more specific ('go straight or
+    right' -> 36, 'no passing for trucks' -> 10). Only when no sentence has a strong signal
+    do the fallbacks apply, over the whole answer: first a bare speed number when the answer
+    says speed/limit somewhere ('This is a speed limit sign. It shows 80.' -> 5), then the
+    earliest weak generic word (_WEAK_ALIASES: caution, intersection, school), so
+    'Caution! Slippery road ahead.' -> 23."""
     speed_ctx = bool(re.search(r"speed|limit", _norm(answer)))
+    speed_fb = weak_fb = None
     for sent in re.split(_SENT_SPLIT, answer):
         a = _norm(sent)
         if not a:
             continue
-        cands = _lenient_candidates(a, speed_ctx)
+        cands, deferred = _lenient_candidates(a)
         if cands:
             first = min(cands)
             overl = [c for c in cands if c[0] < first[1] and first[0] < c[1]]
             _, _, rank, hit = min(overl, key=lambda c: (c[2], c[0]))
             return _refine_strict(sent, hit) if rank == -1 else hit
-        for pat, cls in _WEAK_ALIASES:
-            if re.search(pat, a):
-                return cls
-    return None
+        if speed_fb is None and speed_ctx and deferred is not None:
+            speed_fb = deferred
+        if weak_fb is None:
+            weak_fb = next((cls for pat, cls in _WEAK_ALIASES if re.search(pat, a)), None)
+    return speed_fb if speed_fb is not None else weak_fb
