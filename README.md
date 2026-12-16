@@ -84,7 +84,7 @@ The experiment scripts are idempotent: a step is skipped when its `metrics.json`
 | Open-ended (Table 12): single frame for the 1-frame rows | highest sensor-score frame among the 16 uniform samples |
 | Open-ended: `p_natural` / `p_best_native` text | thesis names them only ("long question", "detailed instructions"); wording in `bddx/prompts.py` |
 | Open-ended retrieval similarity functions | cosine on the 192-d colour signature, Jaccard on action words (weights 0.7 / 0.3 as in the thesis) |
-| Open-ended evaluation sample, max tokens | full internal test split (3,278), 48 new tokens |
+| Open-ended evaluation sample, max tokens | full internal test split (3,278), 48 new tokens (`open --max-new-tokens`) |
 | GTSRB generation max new tokens | zero-shot: 512 (DeepSeek-VL's upstream inference default; the thesis gives no cap), so verbose answers are not truncated and the Table 9 zero-shot latency is not cut short. QLoRA eval: 32 (short class name + EOS). Generation stops at EOS; `answer_tokens` per row and `answer_tokens_mean` are saved. Zero-shot results from runs before this change used 32: delete `results/gtsrb/zeroshot_subset215` to re-run |
 | DriveLM evaluation max new tokens | 512 for every turn (SafeAuto `eval_custom_predsig_drivelm.py` default); generation stops at EOS and the option letter is parsed from the whole answer, so verbose zero-shot answers are not cut before the letter |
 | System prompt | DeepSeek-VL's official default ("You are a helpful language and vision assistant…", the `VLChatProcessor` chat path); `MMLLM_ADS_NO_SYSTEM_PROMPT=1` removes it |
@@ -93,7 +93,7 @@ The experiment scripts are idempotent: a step is skipped when its `metrics.json`
 | Weight decay, warm-up | 0.01, 3% |
 | GTSRB headline matcher | zero-shot: `lenient` (alias) matching, because the thesis's per-class zero-shot counts (Speed limit 50/100 km/h 5/5, Pedestrians 4/5, Bicycles crossing 5/5; Sec. 5-4-2) are unreachable for free-form answers under strict matching. QLoRA: `strict` (the model is trained to emit the exact class name). Both are reported |
 
-All of these can be changed with CLI flags (`--help` on each module).
+Most of these can be changed with CLI flags (`--help` on each module); weight decay / warm-up, the frame min-gap, the retrieval weights and the distractor categories are constants in the code.
 
 ## 4. Datasets (`.data/`, git-ignored)
 

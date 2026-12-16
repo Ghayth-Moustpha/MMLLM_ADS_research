@@ -199,6 +199,16 @@ class BddxLimitedPrepare(unittest.TestCase):  # finding SRD-1
         self.assertEqual(suffix, "_limitprep200")
         self.assertIn("_limit", "zs_full" + suffix)  # report.py skips *_limit* settings
 
+    def test_max_new_tokens_per_command(self):  # finding SRD-R2-1
+        seen = {}
+        for cmd in ("open", "eval"):
+            for argv, want in (([], 48 if cmd == "open" else 4), (["--max-new-tokens", "64"], 64)):
+                with mock.patch.object(self.R, f"cmd_{cmd}", lambda a: seen.update(a=a)), \
+                        mock.patch.object(self.R, "seed_everything", lambda s: None), \
+                        mock.patch.object(sys, "argv", ["run", cmd] + argv):
+                    self.R.main()
+                self.assertEqual(seen["a"].max_new_tokens, want, (cmd, argv))
+
 
 if __name__ == "__main__":
     unittest.main()

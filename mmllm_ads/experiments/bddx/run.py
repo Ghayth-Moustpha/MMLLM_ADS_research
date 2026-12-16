@@ -174,13 +174,13 @@ def cmd_open(a):
         ex = r.get("rag_open", []) if a.retrieval else []
         with meter.time():
             text = deepseek.generate(vlm, open_prompt(a.variant, r["action"], ex, len(paths)),
-                                     _imgs(paths), max_new_tokens=48)
+                                     _imgs(paths), max_new_tokens=a.max_new_tokens)
         rows.append({"id": r["id"], "action": r["action"], "pred": text, "ref": r["justification"]})
         if n % 200 == 0:
             print(f"[{n}/{len(recs)}] {r['action']!r} -> {text!r}", flush=True)
     res = caption_metrics([x["pred"] for x in rows], [x["ref"] for x in rows])
     res.update(variant=a.variant, n_frames=a.n_frames, retrieval=a.retrieval, n=len(rows),
-               efficiency=meter.report(), bits=a.bits, seed=a.seed, max_new_tokens=48)
+               efficiency=meter.report(), bits=a.bits, seed=a.seed, max_new_tokens=a.max_new_tokens)
     res.update(run_info(a))
     tag = (f"open_{a.variant}_{a.n_frames}f" + ("_rag" if a.retrieval else "")
            + (f"_limit{a.limit}" if a.limit else "") + prep_limit_suffix())
@@ -201,7 +201,7 @@ def main():
     p.add_argument("--max-steps", type=int)
     p.add_argument("--log-every", type=int, default=50, help="train: log loss/acc every N updates")
     p.add_argument("--resume", action="store_true", help="train: continue after the last completed epoch")
-    p.add_argument("--max-new-tokens", type=int, default=4)
+    p.add_argument("--max-new-tokens", type=int, default=None, help="default: 4 (eval), 48 (open)")
     p.add_argument("--variant", choices=list(OPEN_PROMPTS), default="why")
     p.add_argument("--n-frames", type=int, choices=[1, 2], default=1)
     p.add_argument("--retrieval", action="store_true")
@@ -211,6 +211,8 @@ def main():
     a = p.parse_args()
     if a.bits is None:
         a.bits = 16 if a.cmd == "open" else 8
+    if a.max_new_tokens is None:
+        a.max_new_tokens = 48 if a.cmd == "open" else 4
     seed_everything(a.seed)
     {"train": cmd_train, "eval": cmd_eval, "open": cmd_open}[a.cmd](a)
 
