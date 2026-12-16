@@ -121,8 +121,10 @@ def _patch_input_embeddings(model) -> None:
     """MultiModalityCausalLM defines no get_input_embeddings (base_model_prefix 'multi_modality'
     names no submodule), so PreTrainedModel's default raises NotImplementedError. PEFT calls it
     via enable_input_require_grads() for a non-quantised model with gradient checkpointing on
-    (--bits 16 training); delegate to the language model so that path works. Harmless for
-    use_reentrant=False checkpointing, and a no-op on the 8/4-bit paths (PEFT skips the call)."""
+    (--bits 16 training); delegate to the language model so any such call resolves. Note that
+    add_lora() stops PEFT from installing the input-grad hook itself: that hook makes the
+    (frozen) embedding output a leaf requiring grad, and DeepSeek-VL's prepare_inputs_embeds
+    then splices image features into it in place, which autograd rejects."""
     try:
         model.get_input_embeddings()
     except NotImplementedError:
@@ -140,7 +142,22 @@ def add_lora(vlm: VLM, r: int = 8, alpha: int = 16, dropout: float = 0.05) -> VL
         target_modules=r".*language_model.*\.(" + "|".join(LORA_TARGETS) + ")",
     )
     _patch_input_embeddings(vlm.model)
-    vlm.model = get_peft_model(vlm.model, cfg)
+    core = vlm.model
+    # PEFT 0.10 calls core.enable_input_require_grads() for a non-quantised model with gradient
+    # checkpointing on (--bits 16). Its forward hook (output.requires_grad_(True) on embed_tokens)
+    # turns the frozen embedding output into a leaf requiring grad, and DeepSeek-VL's
+    # `inputs_embeds[images_seq_mask] = ...` then raises "a leaf Variable that requires grad is
+    # being used in an in-place operation". use_reentrant=False checkpointing does not need the
+    # hook (LoRA weights inside checkpointed layers still get gradients), so make it a no-op.
+    core.enable_input_require_grads = lambda: None
+    try:
+        vlm.model = get_peft_model(core, cfg)
+    finally:
+        del core.enable_input_require_grads  # restore the class method
+    hook = getattr(core, "_require_grads_hook", None)
+    if hook is not None:  # defensive: never train with the input-grad hook active
+        hook.remove()
+        del core._require_grads_hook
     for p in vlm.model.parameters():  # fp32 master weights for the adapters (GradScaler needs them)
         if p.requires_grad and p.dtype != torch.float32:
             p.data = p.data.float()

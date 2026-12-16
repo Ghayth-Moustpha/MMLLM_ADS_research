@@ -84,8 +84,26 @@ class AddLoraBits16(unittest.TestCase):  # finding MODEL-R1-01
         vlm = types.SimpleNamespace(model=model)
         with mock.patch.dict(sys.modules, {"peft": self._peft()}):
             out = self.ds.add_lora(vlm)
-        self.assertIs(out.model.hooked, embed)
         self.assertEqual(out.lora_info["r"], 8)
+        self.assertIs(out.model.get_input_embeddings(), embed)
+
+    def test_bits16_no_input_grad_hook(self):  # finding MODEL-R2-01
+        # The hook would make the frozen embedding output a leaf requiring grad, and DeepSeek-VL's
+        # in-place image splice on it raises under grad mode; add_lora must keep it out.
+        model, _ = self._model()
+        with mock.patch.dict(sys.modules, {"peft": self._peft()}):
+            out = self.ds.add_lora(types.SimpleNamespace(model=model))
+        self.assertIsNone(out.model.hooked)
+        self.assertNotIn("enable_input_require_grads", vars(out.model))  # class method restored
+
+    def test_stray_hook_removed(self):  # finding MODEL-R2-01 (defensive path)
+        model, _ = self._model()
+        removed = []
+        model._require_grads_hook = types.SimpleNamespace(remove=lambda: removed.append(1))
+        with mock.patch.dict(sys.modules, {"peft": self._peft()}):
+            out = self.ds.add_lora(types.SimpleNamespace(model=model))
+        self.assertEqual(removed, [1])
+        self.assertFalse(hasattr(out.model, "_require_grads_hook"))
 
     def test_quantised_path_unchanged(self):
         model, _ = self._model(quantised=True)
