@@ -38,7 +38,8 @@ CHANCE = {"gtsrb": 1 / 43, "bddx": 0.25, "drivelm": 0.25}
 
 # training cost (thesis: GTSRB L8065-8073, BDD-X ~L8890-8905, DriveLM ~L9639)
 THESIS_TRAIN = {
-    "gtsrb": "19.5 h, ~5.4 GB peak; loss 2.47->0.010, acc 0.728->0.997",
+    "gtsrb": "19.5 h, ~5.4 GB peak; loss 2.47 -> 0.025 (ep1) -> 0.010 (ep2), acc 0.728 -> 0.992 -> 0.997; "
+             "7,569,408 / 1,205,810,176 trainable (0.63%)",
     "bddx": "~12 h, ~5.6 GB",
     "drivelm": "~5.8 GB peak",
 }
@@ -103,6 +104,14 @@ def _fmt_train(t: dict) -> str:
     hist = t.get("history") or []
     if hist:
         parts.append(f"loss {hist[0]['loss']:.3f}->{hist[-1]['loss']:.3f}, acc {hist[0]['acc']:.3f}->{hist[-1]['acc']:.3f}")
+        ends = {r["epoch"]: r for r in hist if "epoch" in r}  # last record of each epoch (logged at epoch end)
+        if ends:
+            parts.append("; ".join(f"ep{e + 1} end loss {r['loss']:.3f}/acc {r['acc']:.3f}"
+                                   for e, r in sorted(ends.items())))
+    lora = t.get("lora") or {}
+    if lora.get("trainable") and lora.get("total"):
+        parts.append(f"{lora['trainable']:,} / {lora['total']:,} trainable "
+                     f"({100 * lora['trainable'] / lora['total']:.2f}%)")
     return ", ".join(parts)
 
 
