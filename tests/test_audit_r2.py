@@ -94,5 +94,30 @@ class AddLoraBits16(unittest.TestCase):  # finding MODEL-R1-01
         self.assertIsNone(out.model.hooked)
 
 
+class BddxOpenPrompts(unittest.TestCase):  # finding BDDX-OPEN-P1
+    def setUp(self):
+        sys.modules.pop("mmllm_ads.experiments.bddx.prompts", None)
+        self.P, patcher = _import_with_fake_torch("mmllm_ads.experiments.bddx.prompts")
+        self.addCleanup(patcher.stop)
+        self.addCleanup(AddLoraBits16._forget)
+        self.addCleanup(self._forget)
+
+    @staticmethod
+    def _forget():
+        sys.modules.pop("mmllm_ads.experiments.bddx.prompts", None)
+        pkg = sys.modules.get("mmllm_ads.experiments.bddx")
+        if pkg is not None and hasattr(pkg, "prompts"):
+            delattr(pkg, "prompts")
+
+    def test_no_duplicated_subject(self):
+        for v in self.P.OPEN_PROMPTS:
+            q = self.P.open_prompt(v, "The car slows down.", [], 1)
+            self.assertNotIn("ego car the car", q.lower(), v)
+            self.assertNotIn("..", q, v)
+        q = self.P.open_prompt("p_natural", "The car slows down.", [], 1)
+        self.assertIn("The car slows down. Looking at the driving scene", q)
+        self.assertIn("Why the car slows down?", self.P.open_prompt("why", "The car slows down.", [], 1))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -40,7 +40,8 @@ def _lc(action: str) -> str:
 OPEN_PROMPTS = {
     "action": "{action}",
     "action_justification": "Action: {action}. Justification:",
-    "p_natural": "The ego car {action_lc}. Looking at the driving scene, can you explain in one "
+    # BDD-X actions already carry their subject ("The car slows down"), so insert them verbatim
+    "p_natural": "{action}. Looking at the driving scene, can you explain in one "
                  "sentence the reason why the ego car is doing this?",
     "p_best_native": "You are an autonomous-driving assistant. Based on the dashcam frames, give the "
                      "justification for the ego car's action in one short sentence.\n"
