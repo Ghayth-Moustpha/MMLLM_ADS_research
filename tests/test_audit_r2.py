@@ -175,6 +175,29 @@ class GtsrbIntersectionAndBoundaries(unittest.TestCase):  # finding GDD-R2-1
             self.assertEqual(G.match_strict(name), i, name)
 
 
+class GtsrbLenientRefinesGenericStrictHit(unittest.TestCase):  # finding GDD-R3-1
+    def test_specific_sibling_wins(self):
+        from mmllm_ads.experiments.gtsrb import data as G
+        cases = {"No passing for trucks": 10, "No passing for heavy goods vehicles": 10,
+                 "No passing for lorries": 10, "No passing for vehicles over 3.5 tons": 10,
+                 "No vehicles over 3.5 tonnes": 16, "End of no passing for trucks": 42,
+                 "End of no passing for heavy vehicles": 42,
+                 "This sign indicates the end of the no passing zone": 41,
+                 "end of the no overtaking zone": 41,
+                 "Go straight or turn right ahead": 36, "You may go straight or turn left ahead": 37}
+        for text, cls in cases.items():
+            self.assertEqual(G.match_lenient(text), cls, text)
+
+    def test_plain_names_unchanged(self):
+        from mmllm_ads.experiments.gtsrb import data as G
+        cases = {"No passing": 9, "No vehicles": 15, "Turn right ahead": 33, "Turn left ahead": 34,
+                 "End of no passing": 41, "Stop": 14}
+        for text, cls in cases.items():
+            self.assertEqual(G.match_lenient(text), cls, text)
+        for i, name in enumerate(G.CLASS_NAMES):
+            self.assertEqual(G.match_lenient(name), i, name)
+
+
 class BddxLimitedPrepare(unittest.TestCase):  # finding SRD-1
     def setUp(self):
         for m in ("mmllm_ads.experiments.bddx.run", "mmllm_ads.experiments.bddx.prompts"):
