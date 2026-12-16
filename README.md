@@ -77,11 +77,12 @@ The experiment scripts are idempotent: a step is skipped when its `metrics.json`
 | ViT-B/16 hyper-parameters | `google/vit-base-patch16-224`, 3 epochs, LR 5e-5, batch 32 |
 | ViT-B/16 inference precision | fp32 (`--eval-dtype`, default fp32): the thesis's 0.36 GB matches fp32 ViT-B weights (86M x 4 B). Optimizer state and gradients are freed before measuring |
 | DriveLM epochs and QA sampling | 3 epochs, ≤8 QA pairs per key-frame per epoch (the behaviour question always included), gradient accumulation 8 |
-| DriveLM question protocol | Default `--protocol single`: behaviour question asked alone; training on ≤8 QA of all types. This conflicts with thesis L9584-9586 ("SafeAuto default setup for preparing and evaluating questions") but matches its 4,072 training frames and its remarks on perception questions. `--protocol safeauto` reproduces SafeAuto's 2-turn conversation (safe actions → behaviour, 64 tokens for the model's own safe-actions answer; the motion-prediction turn is not used) |
+| DriveLM question protocol | Default `--protocol single`: behaviour question asked alone; training on ≤8 QA of all types. This conflicts with thesis L9584-9586 ("SafeAuto default setup for preparing and evaluating questions") but matches its 4,072 training frames and its remarks on perception questions. `--protocol safeauto` reproduces SafeAuto's 2-turn conversation (safe actions → behaviour, up to 512 new tokens for the model's own safe-actions answer; the motion-prediction turn is not used) |
 | Open-ended (Table 12): single frame for the 1-frame rows | highest sensor-score frame among the 16 uniform samples |
 | Open-ended: `p_natural` / `p_best_native` text | thesis names them only ("long question", "detailed instructions"); wording in `bddx/prompts.py` |
 | Open-ended retrieval similarity functions | cosine on the 192-d colour signature, Jaccard on action words (weights 0.7 / 0.3 as in the thesis) |
 | Open-ended evaluation sample, max tokens | full internal test split (3,278), 48 new tokens |
+| DriveLM evaluation max new tokens | 512 for every turn (SafeAuto `eval_custom_predsig_drivelm.py` default); generation stops at EOS and the option letter is parsed from the whole answer, so verbose zero-shot answers are not cut before the letter |
 | System prompt | DeepSeek-VL's official default ("You are a helpful language and vision assistant…", the `VLChatProcessor` chat path); `MMLLM_ADS_NO_SYSTEM_PROMPT=1` removes it |
 | Open-ended (Table 12) precision | fp16 (thesis reports ~5.1 GB, which is consistent with fp16) |
 | BDD-X answer-letter parsing | leading letter / "answer is X" / standalone letter (not the article "A …") / exact echo of one option; anything else counts as wrong |

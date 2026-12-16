@@ -90,10 +90,13 @@ def load(bits: int = 8, adapter: str | None = None, model_id: str = MODEL_ID,
 
 
 def _ensure_causal_mask(llama_model, needed: int) -> None:
-    """Grow the (shrunk) mask if prompt + new tokens would exceed it (decode-time safety)."""
+    """Grow the (shrunk) mask if prompt + new tokens would exceed it (decode-time safety).
+    Rounded up to a multiple of 512, not a power of two: transformers 4.38 expands the whole
+    mask to fp16 on every forward, so 6 DriveLM views + 512 new tokens (~4.2k) would otherwise
+    jump to 8192^2 (128 MiB per step) instead of 4608^2 (40 MiB)."""
     cm = getattr(llama_model, "causal_mask", None)
     if cm is not None and cm.shape[-1] < needed:
-        size = 1 << (needed - 1).bit_length()
+        size = -(-needed // 512) * 512
         llama_model.register_buffer(
             "causal_mask", torch.triu(torch.ones(size, size, dtype=torch.bool, device=cm.device), diagonal=1),
             persistent=False)
