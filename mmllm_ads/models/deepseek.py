@@ -114,6 +114,20 @@ def _shrink_causal_mask(llama_model, size: int = 4096) -> None:
         torch.cuda.empty_cache()
 
 
+def _patch_input_embeddings(model) -> None:
+    """MultiModalityCausalLM defines no get_input_embeddings (base_model_prefix 'multi_modality'
+    names no submodule), so PreTrainedModel's default raises NotImplementedError. PEFT calls it
+    via enable_input_require_grads() for a non-quantised model with gradient checkpointing on
+    (--bits 16 training); delegate to the language model so that path works. Harmless for
+    use_reentrant=False checkpointing, and a no-op on the 8/4-bit paths (PEFT skips the call)."""
+    try:
+        model.get_input_embeddings()
+    except NotImplementedError:
+        lm = getattr(model, "language_model", None)
+        if lm is not None:
+            model.get_input_embeddings = lm.get_input_embeddings
+
+
 def add_lora(vlm: VLM, r: int = 8, alpha: int = 16, dropout: float = 0.05) -> VLM:
     from peft import LoraConfig, get_peft_model
 
@@ -122,6 +136,7 @@ def add_lora(vlm: VLM, r: int = 8, alpha: int = 16, dropout: float = 0.05) -> VL
         # regex: only the language model's projections, never the SigLIP encoder
         target_modules=r".*language_model.*\.(" + "|".join(LORA_TARGETS) + ")",
     )
+    _patch_input_embeddings(vlm.model)
     vlm.model = get_peft_model(vlm.model, cfg)
     for p in vlm.model.parameters():  # fp32 master weights for the adapters (GradScaler needs them)
         if p.requires_grad and p.dtype != torch.float32:

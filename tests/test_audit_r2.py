@@ -1,0 +1,98 @@
+"""CPU-only tests for the round-2 overnight-audit fixes (torch / peft replaced by stand-ins).
+
+    python -m unittest discover -s tests -v
+"""
+
+import importlib
+import sys
+import types
+import unittest
+from unittest import mock
+
+
+def _import_with_fake_torch(name):
+    """Import a module that does `import torch` at top level, with a stand-in torch."""
+    torch = types.ModuleType("torch")
+    torch.float32 = "float32"
+    torch.no_grad = lambda: (lambda f: f)
+    patcher = mock.patch.dict(sys.modules, {"torch": torch})
+    patcher.start()
+    for m in [k for k in sys.modules if k == name or k.startswith("mmllm_ads.models.deepseek")]:
+        sys.modules.pop(m, None)
+    try:
+        return importlib.import_module(name), patcher
+    except Exception:
+        patcher.stop()
+        raise
+
+
+class AddLoraBits16(unittest.TestCase):  # finding MODEL-R1-01
+    def setUp(self):
+        self.ds, patcher = _import_with_fake_torch("mmllm_ads.models.deepseek")
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self._forget)
+
+    @staticmethod
+    def _forget():
+        sys.modules.pop("mmllm_ads.models.deepseek", None)
+        pkg = sys.modules.get("mmllm_ads.models")
+        if pkg is not None and hasattr(pkg, "deepseek"):
+            delattr(pkg, "deepseek")
+
+    def _peft(self):
+        """Mimic peft 0.10.0: non-quantised + grad-ckpt -> model.enable_input_require_grads()."""
+        peft = types.ModuleType("peft")
+        peft.LoraConfig = lambda **k: k
+
+        def get_peft_model(model, cfg):
+            if model.is_gradient_checkpointing and not getattr(model, "is_loaded_in_8bit", False):
+                model.enable_input_require_grads()
+            return model
+
+        peft.get_peft_model = get_peft_model
+        return peft
+
+    def _model(self, quantised=False):
+        embed = object()
+
+        class LM:
+            def get_input_embeddings(self):
+                return embed
+
+        class MultiModality:  # PreTrainedModel defaults, as for MultiModalityCausalLM
+            is_gradient_checkpointing = True
+
+            def __init__(self):
+                self.language_model = LM()
+                self.hooked = None
+                if quantised:
+                    self.is_loaded_in_8bit = True
+
+            def get_input_embeddings(self):
+                raise NotImplementedError
+
+            def enable_input_require_grads(self):
+                self.hooked = self.get_input_embeddings()
+
+            def parameters(self):
+                return [types.SimpleNamespace(requires_grad=True, dtype="float32", numel=lambda: 4)]
+
+        return MultiModality(), embed
+
+    def test_bits16_does_not_raise(self):
+        model, embed = self._model()
+        vlm = types.SimpleNamespace(model=model)
+        with mock.patch.dict(sys.modules, {"peft": self._peft()}):
+            out = self.ds.add_lora(vlm)
+        self.assertIs(out.model.hooked, embed)
+        self.assertEqual(out.lora_info["r"], 8)
+
+    def test_quantised_path_unchanged(self):
+        model, _ = self._model(quantised=True)
+        with mock.patch.dict(sys.modules, {"peft": self._peft()}):
+            out = self.ds.add_lora(types.SimpleNamespace(model=model))
+        self.assertIsNone(out.model.hooked)
+
+
+if __name__ == "__main__":
+    unittest.main()
