@@ -18,7 +18,7 @@ import requests
 
 from ...common.paths import PROCESSED, RESULTS
 from ...common.utils import read_jsonl, write_json, write_jsonl
-from .run import run_mcq
+from .run import prep_limit_suffix, run_mcq
 
 
 def _b64(img) -> str:
@@ -82,7 +82,8 @@ def main():
     with GpuMemPoller() as poller:
         rows, res = run_mcq(predict, recs, a.frames, "pairs", not a.no_retrieval, placeholders=False)
     res.update(model=a.model, thesis_accuracy_pct=49.14, peak_gpu_mem_gb_nvidia_smi=poller.peak or None)
-    out = RESULTS / "bddx" / ("llava7b_q4_0" + (f"_limit{a.limit}" if a.limit else ""))
+    out = RESULTS / "bddx" / ("llava7b_q4_0" + (f"_limit{a.limit}" if a.limit else "")
+                              + prep_limit_suffix(PROCESSED / "bddx"))
     write_jsonl(out / "predictions.jsonl", rows)
     write_json(out / "metrics.json", res)
     print(res)

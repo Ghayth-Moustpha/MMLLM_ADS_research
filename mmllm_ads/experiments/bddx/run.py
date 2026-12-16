@@ -9,10 +9,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import random
 import time
 import zlib
 from collections import Counter
+from pathlib import Path
 
 from ...common.paths import CHECKPOINTS, PROCESSED, RESULTS
 from ...common.stats import majority_vote, summary
@@ -22,6 +24,22 @@ from .frames import all_pairs
 from .prompts import OPEN_PROMPTS, mcq_prompt, open_prompt
 
 DATA = PROCESSED / "bddx"
+
+
+def prep_limit_suffix(data_dir=None) -> str:
+    """'' for a full prepare; '_limitprepN' if the split came from `prepare --limit N` (e.g. the
+    smoke test). The suffix keeps such results out of SUMMARY.md and out of exp2_bddx.sh's
+    skip-if-done check, which would otherwise keep a ~40-sample result for good."""
+    path = (data_dir or DATA) / "prep_meta.json"
+    if not path.exists():
+        return ""
+    n = json.loads(path.read_text()).get("limit")
+    if not n:
+        return ""
+    print(f"[bddx] WARNING: {path.parent} was prepared with --limit {n}; results are tagged "
+          f"_limitprep{n}. Rerun `python -m mmllm_ads.experiments.bddx.prepare` for the full split.")
+    return f"_limitprep{n}"
+
 
 # name -> (needs adapter, frames, mode, retrieval, thesis accuracy %)
 SETTINGS = {
@@ -106,7 +124,7 @@ def cmd_eval(a):
                retrieval=retrieval, efficiency=meter.report(), bits=a.bits,
                adapter=a.adapter if need_adapter else None, seed=a.seed, max_new_tokens=a.max_new_tokens)
     res.update(run_info(a))
-    out = RESULTS / "bddx" / (a.setting + (f"_limit{a.limit}" if a.limit else ""))
+    out = RESULTS / "bddx" / (a.setting + (f"_limit{a.limit}" if a.limit else "") + prep_limit_suffix())
     write_jsonl(out / "predictions.jsonl", rows)
     write_json(out / "metrics.json", res)
     print(res)
@@ -119,6 +137,10 @@ def cmd_train(a):
 
     recs = read_jsonl(DATA / "train.jsonl")[: a.limit or None]
     print(f"[bddx] training samples: {len(recs)} (thesis: 13,112)")
+    suffix = prep_limit_suffix()
+    if suffix and Path(a.out) == CHECKPOINTS / "bddx_qlora":  # keep exp2's adapter path clean
+        a.out = CHECKPOINTS / ("bddx_qlora" + suffix)
+        print(f"[bddx] adapter goes to {a.out}")
     vlm = deepseek.add_lora(deepseek.load(bits=a.bits, gradient_checkpointing=True))
     pairs = all_pairs(4)
 
@@ -160,7 +182,8 @@ def cmd_open(a):
     res.update(variant=a.variant, n_frames=a.n_frames, retrieval=a.retrieval, n=len(rows),
                efficiency=meter.report(), bits=a.bits, seed=a.seed, max_new_tokens=48)
     res.update(run_info(a))
-    tag = f"open_{a.variant}_{a.n_frames}f" + ("_rag" if a.retrieval else "") + (f"_limit{a.limit}" if a.limit else "")
+    tag = (f"open_{a.variant}_{a.n_frames}f" + ("_rag" if a.retrieval else "")
+           + (f"_limit{a.limit}" if a.limit else "") + prep_limit_suffix())
     write_jsonl(RESULTS / "bddx" / tag / "predictions.jsonl", rows)
     write_json(RESULTS / "bddx" / tag / "metrics.json", res)
     print(res)

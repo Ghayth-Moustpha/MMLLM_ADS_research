@@ -27,4 +27,7 @@ echo "== DriveLM eval";      "${PY[@]}" -m mmllm_ads.experiments.drivelm.run eva
 echo "== DriveLM safeauto";  "${PY[@]}" -m mmllm_ads.experiments.drivelm.run train --protocol safeauto --max-steps 2 --log-every 1 --limit 2 --out $S/drivelm_sa
 "${PY[@]}" -m mmllm_ads.experiments.drivelm.run eval --protocol safeauto --adapter $S/drivelm_sa/final --limit 1
 echo
-echo "Smoke test passed. NOTE: bddx prepare ran with --limit 200; rerun the full prepare before exp2."
+echo "Smoke test passed. NOTE: bddx prepare ran with --limit 200; rerun"
+echo "  python -m mmllm_ads.experiments.bddx.prepare"
+echo "before any BDD-X run by hand (exp2_bddx.sh reruns it automatically). Until then BDD-X"
+echo "results and adapters are tagged _limitprep200 and ignored by SUMMARY.md."

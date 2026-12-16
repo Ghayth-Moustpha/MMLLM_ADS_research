@@ -131,5 +131,30 @@ class GtsrbLenientPhrasings(unittest.TestCase):  # finding GDD-2
             self.assertEqual(G.match_lenient(text), cls, text)
 
 
+class BddxLimitedPrepare(unittest.TestCase):  # finding SRD-1
+    def setUp(self):
+        for m in ("mmllm_ads.experiments.bddx.run", "mmllm_ads.experiments.bddx.prompts"):
+            sys.modules.pop(m, None)
+        self.R, patcher = _import_with_fake_torch("mmllm_ads.experiments.bddx.run")
+        self.addCleanup(patcher.stop)
+        self.addCleanup(AddLoraBits16._forget)
+        self.addCleanup(BddxOpenPrompts._forget)
+        self.addCleanup(lambda: sys.modules.pop("mmllm_ads.experiments.bddx.run", None))
+
+    def test_suffix(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        d = Path(tempfile.mkdtemp())
+        self.assertEqual(self.R.prep_limit_suffix(d), "")  # no marker (older prepare)
+        (d / "prep_meta.json").write_text(json.dumps({"limit": None, "train": 1, "test": 1}))
+        self.assertEqual(self.R.prep_limit_suffix(d), "")
+        (d / "prep_meta.json").write_text(json.dumps({"limit": 200, "train": 160, "test": 40}))
+        suffix = self.R.prep_limit_suffix(d)
+        self.assertEqual(suffix, "_limitprep200")
+        self.assertIn("_limit", "zs_full" + suffix)  # report.py skips *_limit* settings
+
+
 if __name__ == "__main__":
     unittest.main()

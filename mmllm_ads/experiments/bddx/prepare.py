@@ -109,6 +109,8 @@ def main():
         r.pop("car_info", None)
     write_jsonl(OUT / "train.jsonl", train)
     write_jsonl(OUT / "test.jsonl", test)
+    # read by run.py / llava_baseline.py: results from a --limit split get a _limitprepN tag
+    write_json(OUT / "prep_meta.json", {"limit": a.limit, "train": len(train), "test": len(test)})
     print(f"[bddx] wrote {OUT}/train.jsonl ({len(train)}) and test.jsonl ({len(test)})")
 
 
