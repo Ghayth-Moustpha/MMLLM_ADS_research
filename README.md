@@ -22,6 +22,8 @@ python -m mmllm_ads.doctor         # checks packages, GPU and data
 bash scripts/smoke_test.sh         # every pipeline on a few samples (~15 min)
 ```
 
+The smoke test runs `bddx.prepare --limit 200`, which replaces the processed BDD-X split. Until the full `python -m mmllm_ads.experiments.bddx.prepare` runs again (`exp2_bddx.sh` does this itself), BDD-X results and the default adapter directory get a `_limitprep200` suffix, so `SUMMARY.md` and the skip-if-done checks ignore them.
+
 Without `uv`, `setup_env.sh` creates `.venv/`; the scripts use `.venv/bin/python` automatically, but run `. .venv/bin/activate` before typing `python -m ...` commands by hand.
 
 On a GPU larger than 6 GB, set `export MMLLM_ADS_VRAM_GB=6` to cap PyTorch at the thesis budget.
