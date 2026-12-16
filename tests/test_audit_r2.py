@@ -119,5 +119,17 @@ class BddxOpenPrompts(unittest.TestCase):  # finding BDDX-OPEN-P1
         self.assertIn("Why the car slows down?", self.P.open_prompt("why", "The car slows down.", [], 1))
 
 
+class GtsrbLenientPhrasings(unittest.TestCase):  # finding GDD-2
+    def test_phrasings(self):
+        from mmllm_ads.experiments.gtsrb import data as G
+        cases = {"Go straight or turn right": 36, "Go straight or turn left": 37,
+                 "straight ahead or right": 36, "end of all restrictions": 32, "No trucks allowed": 16,
+                 "Turn right ahead": 33, "turn left": 34, "go straight ahead": 35, "speed limit 80": 5,
+                 "end of speed limit 80": 6, "end of all speed and passing limits": 32,
+                 "No overtaking for trucks": 10, "no passing": 9}
+        for text, cls in cases.items():
+            self.assertEqual(G.match_lenient(text), cls, text)
+
+
 if __name__ == "__main__":
     unittest.main()
