@@ -60,5 +60,28 @@ class OpenEndedBleu23(unittest.TestCase):  # gap BDDX-COV-1 (thesis ~L9336-9364,
         self.assertEqual(R._fmt(m), "B1 25.18 B4 18.98 R-L 26.36 M 21.16")
 
 
+class BddxDerivedLine(unittest.TestCase):  # gap BDDX-COV-2 (thesis L9008-9045, L9188-9190)
+    def test_line(self):
+        out = _summary({
+            "results/bddx/zs_full/metrics.json": {"accuracy": 0.54, "wilson95": [0.4, 0.67], "total": 50},
+            "results/bddx/ft_full/metrics.json": {"accuracy": 0.7068, "wilson95": [0.691, 0.722], "total": 3278},
+            "results/bddx/llava7b_q4_0/metrics.json": {"accuracy": 0.4914, "wilson95": [0.474, 0.509],
+                                                       "total": 3278}})
+        line = next(x for x in out.splitlines() if x.startswith("BDD-X-MCQ:"))
+        self.assertIn("ft_full - zs_full 16.68 pp (relative +31%)", line)
+        self.assertIn("ft_full - llava7b_q4_0 21.54 pp, Wilson CIs overlap: no", line)
+        self.assertTrue(line.endswith("(thesis: +16.68 pp, ~31%, 21.5 pp, non-overlapping)"))
+
+    def test_partial(self):
+        zs = {"accuracy": 0.54, "wilson95": [0.4, 0.67]}
+        ft = {"accuracy": 0.7068, "wilson95": [0.5, 0.8]}
+        self.assertIsNone(R._bddx_derived({"ft_full": ft}))
+        line = R._bddx_derived({"ft_full": ft, "zs_full": zs})
+        self.assertNotIn("llava", line)
+        self.assertIn("overlap: yes", R._bddx_derived(
+            {"ft_full": ft, "zs_full": zs, "llava7b_q4_0": {"accuracy": 0.6, "wilson95": [0.55, 0.65]}}))
+        self.assertIsNone(R._bddx_derived({"ft_full": ft, "zs_full": {"accuracy": 0.0}}))
+
+
 if __name__ == "__main__":
     unittest.main()

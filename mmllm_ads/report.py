@@ -133,9 +133,27 @@ def _gtsrb_ratios(ms: dict) -> str | None:
     return out + " (thesis: ~36x, ~112x, ~12.5x, -67%, 0.4 pp)"
 
 
+def _bddx_derived(ms: dict) -> str | None:
+    """BDD-X-MCQ fine-tuning gain and LLaVA comparison (thesis L9008-9045, L9188-9190)."""
+    ft, zs, ll = ms.get("ft_full"), ms.get("zs_full"), ms.get("llava7b_q4_0")
+    if not (ft and zs):
+        return None
+    try:
+        out = (f"BDD-X-MCQ: ft_full - zs_full {100 * (ft['accuracy'] - zs['accuracy']):.2f} pp "
+               f"(relative +{100 * (ft['accuracy'] / zs['accuracy'] - 1):.0f}%)")
+        if ll:
+            (flo, fhi), (llo, lhi) = ft["wilson95"], ll["wilson95"]
+            overlap = "yes" if flo <= lhi and llo <= fhi else "no"
+            out += (f", ft_full - llava7b_q4_0 {100 * (ft['accuracy'] - ll['accuracy']):.2f} pp, "
+                    f"Wilson CIs overlap: {overlap}")
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None
+    return out + " (thesis: +16.68 pp, ~31%, 21.5 pp, non-overlapping)"
+
+
 def main():
     lines = ["| exp | setting | reproduced | thesis |", "|---|---|---|---|"]
-    gtsrb = {}
+    gtsrb, bddx = {}, {}
     for f in sorted(RESULTS.glob("*/*/metrics.json")):
         exp, setting = f.parent.parent.name, f.parent.name
         if "_limit" in setting:  # smoke-test runs
@@ -143,6 +161,8 @@ def main():
         m = json.loads(f.read_text())
         if exp == "gtsrb":
             gtsrb[setting] = m
+        elif exp == "bddx":
+            bddx[setting] = m
         lines.append(f"| {exp} | {setting} | {_fmt(m)} | {THESIS.get((exp, setting), '')} |")
     for f in sorted(CHECKPOINTS.glob("*_qlora/train_log.json")):
         exp = f.parent.name[: -len("_qlora")]
@@ -159,6 +179,9 @@ def main():
     ratios = _gtsrb_ratios(gtsrb)
     if ratios:
         lines += ["", ratios]
+    derived = _bddx_derived(bddx)
+    if derived:
+        lines += ["", derived]
     out = RESULTS / "SUMMARY.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n")

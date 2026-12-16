@@ -40,7 +40,7 @@ bash scripts/exp3_drivelm.sh
 python -m mmllm_ads.report
 ```
 
-Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adapters are saved to `checkpoints/`. `SUMMARY.md` also lists the chance levels the thesis states (GTSRB 1/43, BDD-X-MCQ and DriveLM 25%) and the Table 10 random-guess row.
+Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adapters are saved to `checkpoints/`. `SUMMARY.md` also lists the chance levels the thesis states (GTSRB 1/43, BDD-X-MCQ and DriveLM 25%) and the Table 10 random-guess row. It adds two derived lines: the GTSRB latency/VRAM ratios, and the BDD-X-MCQ gains (ft_full minus zs_full in pp and relative %, and ft_full minus LLaVA with a Wilson-CI overlap check; thesis +16.68 pp, ~31%, 21.5 pp). Open-ended rows show BLEU-1..4, ROUGE-L and METEOR. Each train row shows the first logged update (the trainer logs update 1 and then every `log_every`), the end-of-epoch loss/accuracy for every epoch (thesis GTSRB: 2.47/0.728, then 0.025/0.992, then 0.010/0.997), and trainable/total parameters.
 
 The experiment scripts are idempotent: a step is skipped when its `metrics.json` (or `checkpoints/<exp>_qlora/final/`) already exists, and training runs with `--resume`, which continues after the last completed epoch (`checkpoints/<exp>_qlora/{epochN/,state.pt}`). After a crash, just rerun the same script. Delete a result directory to recompute it.
 
