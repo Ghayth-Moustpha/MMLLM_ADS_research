@@ -168,6 +168,23 @@ class TrainerLoop(unittest.TestCase):
         self.assertEqual(len(self.calls), n_calls)
         self._check_log(s, 2)
 
+    def test_partial_window_flush_logs_and_respects_max_steps(self):  # finding XC-F1-1
+        turns = [("safe actions?", "keep going")]
+        exs = [("behaviour?", ["img"], "B", True, list(turns))] * 4
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=3, grad_accum=8, max_steps=2, log_every=1)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self.assertEqual(s["updates"], 2)
+        self.assertEqual(s["examples_seen"], 8)
+        self._check_log(s, 2)
+        self.assertEqual([r["update"] for r in s["history"]], [1, 2])
+
+    def test_full_and_flushed_windows_both_logged(self):
+        exs = [("q", ["img"], "a", True)] * 5
+        cfg = self.T.TrainConfig(out_dir=str(self.tmp), epochs=2, grad_accum=2, log_every=1)
+        s = self.T.train(self._vlm(), lambda e: exs, len(exs), cfg)
+        self.assertEqual(s["updates"], 6)  # 2 full + 1 flushed per epoch
+        self._check_log(s, 6)
+
 
 if __name__ == "__main__":
     unittest.main()

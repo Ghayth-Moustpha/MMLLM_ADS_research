@@ -24,7 +24,7 @@ echo "== BDD-X open 1-frame"; "${PY[@]}" -m mmllm_ads.experiments.bddx.run open 
 echo "== DriveLM zero-shot"; "${PY[@]}" -m mmllm_ads.experiments.drivelm.run eval --limit 3
 echo "== DriveLM train";     "${PY[@]}" -m mmllm_ads.experiments.drivelm.run train --max-steps 2 --limit 4 --out $S/drivelm
 echo "== DriveLM eval";      "${PY[@]}" -m mmllm_ads.experiments.drivelm.run eval --adapter $S/drivelm/final --limit 3
-echo "== DriveLM safeauto";  "${PY[@]}" -m mmllm_ads.experiments.drivelm.run train --protocol safeauto --max-steps 2 --log-every 1 --limit 2 --out $S/drivelm_sa
+echo "== DriveLM safeauto";  "${PY[@]}" -m mmllm_ads.experiments.drivelm.run train --protocol safeauto --max-steps 2 --grad-accum 1 --log-every 1 --limit 2 --out $S/drivelm_sa
 "${PY[@]}" -m mmllm_ads.experiments.drivelm.run eval --protocol safeauto --adapter $S/drivelm_sa/final --limit 1
 echo
 echo "Smoke test passed. NOTE: bddx prepare ran with --limit 200; rerun"

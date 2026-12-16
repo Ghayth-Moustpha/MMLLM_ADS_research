@@ -115,6 +115,23 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
     elif cfg.resume:
         print(f"[resume] no {state_f}, starting from scratch", flush=True)
     done = bool(cfg.max_steps and update >= cfg.max_steps)  # resumed a run that already hit max_steps
+
+    def _after_update(epoch: int) -> bool:
+        """Count one optimizer update, log it every log_every; True once max_steps is reached.
+        Shared by full windows and the epoch-end flush of a partial window."""
+        nonlocal update, run_loss, run_acc, run_n
+        update += 1
+        if update % cfg.log_every == 0 and run_n:
+            rec = {"epoch": epoch, "update": update, "step": step,
+                   "loss": run_loss / run_n, "acc": run_acc / run_n,
+                   "lr": sched.get_last_lr()[0], "elapsed_s": time.time() - t0}
+            if torch.cuda.is_available():
+                rec["peak_vram_gb"] = torch.cuda.max_memory_allocated() / 1024**3
+            history.append(rec)
+            print(rec, flush=True)
+            run_loss = run_acc = run_n = 0.0
+        return bool(cfg.max_steps and update >= cfg.max_steps)
+
     for epoch in range(start_epoch, start_epoch if done else cfg.epochs):
         for ex in examples_for_epoch(epoch):
             content, images, answer, add_eos = ex[:4]
@@ -137,17 +154,7 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
                 scaler.update()
                 opt.zero_grad(set_to_none=True)
                 sched.step()
-                update += 1
-                if update % cfg.log_every == 0:
-                    rec = {"epoch": epoch, "update": update, "step": step,
-                           "loss": run_loss / run_n, "acc": run_acc / run_n,
-                           "lr": sched.get_last_lr()[0], "elapsed_s": time.time() - t0}
-                    if torch.cuda.is_available():
-                        rec["peak_vram_gb"] = torch.cuda.max_memory_allocated() / 1024**3
-                    history.append(rec)
-                    print(rec, flush=True)
-                    run_loss = run_acc = run_n = 0.0
-                if cfg.max_steps and update >= cfg.max_steps:
+                if _after_update(epoch):
                     done = True
                     break
         if win and not done:  # flush a partial accumulation window at epoch end
@@ -160,8 +167,8 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
             scaler.update()
             opt.zero_grad(set_to_none=True)
             sched.step()
-            update += 1
             win = 0
+            done = _after_update(epoch)  # same logging / max_steps cap as a full window
         model.save_pretrained(out / f"epoch{epoch + 1}")
         torch.save({"opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
                     "epoch": epoch + 1, "step": step, "update": update, "history": history,
