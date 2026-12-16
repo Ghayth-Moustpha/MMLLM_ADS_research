@@ -126,7 +126,7 @@ tests/             CPU-only unit tests:  python -m unittest discover -s tests
 ## 6. What has been verified without a GPU
 
 No packages were installed and no data was downloaded while writing this repo. The following was checked offline:
-* 36 CPU unit tests (`python -m unittest discover -s tests`; one skips without torch). The training loop's bookkeeping (loss log, multi-turn examples, resume) runs against torch stand-ins. The Wilson CIs reproduce the thesis's intervals exactly, and the seeded split gives 13,112 / 3,278.
+* CPU unit tests (`python -m unittest discover -s tests`; one skips without torch). The training loop's bookkeeping (loss log, multi-turn examples, resume) runs against torch stand-ins. The Wilson CIs reproduce the thesis's intervals exactly, and the seeded split gives 13,112 / 3,278.
 * The BDD-X split, categories and MCQ builder were run on SafeAuto's real 16,390 annotations. Result: 13,112 / 3,278; every test item has 4 distinct same-category options; answer letters are balanced (A 809, B 853, C 813, D 803).
 * The DriveLM loader and scorer were run on SafeAuto's real answer files: 685 / 799 key-frames, behaviour-question text identical to SafeAuto's, and a perfect predictor scores 685/685.
 * The DeepSeek-VL chat template is byte-identical to upstream `get_prompt()`.
