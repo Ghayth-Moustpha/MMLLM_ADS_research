@@ -18,13 +18,14 @@ Linux, NVIDIA GPU with at least 6 GB (the thesis used an RTX 2060 6 GB), CUDA 12
 ```bash
 bash scripts/setup_env.sh          # uv sync --extra exp, nltk data, prefetch model weights, then doctor (data checks fail until the download)
 bash scripts/download_datasets.sh  # gtsrb + bddx + drivelm -> .data/ (~7.7 GB, resumable)
+. .venv/bin/activate               # both setup paths install into .venv/ (or prefix commands with `uv run`)
 python -m mmllm_ads.doctor         # checks packages, GPU and data
 bash scripts/smoke_test.sh         # every pipeline on a few samples (~15 min)
 ```
 
 The smoke test runs `bddx.prepare --limit 200`, which replaces the processed BDD-X split. Until the full `python -m mmllm_ads.experiments.bddx.prepare` runs again (`exp2_bddx.sh` does this itself), BDD-X results and the default adapter directory get a `_limitprep200` suffix, so `SUMMARY.md` and the skip-if-done checks ignore them.
 
-Without `uv`, `setup_env.sh` creates `.venv/`; the scripts use `.venv/bin/python` automatically, but run `. .venv/bin/activate` before typing `python -m ...` commands by hand.
+Both setup paths install into `.venv/` (`uv sync` with `uv`, a plain venv without it). The scripts pick that interpreter automatically (`scripts/_py.sh`), but `python -m ...` commands typed by hand in this README (doctor, report, single experiment rows, unit tests) need `. .venv/bin/activate` first in each new shell, or a `uv run` prefix (`uv run python -m mmllm_ads.doctor`); otherwise they run the system Python, which lacks torch and the other dependencies.
 
 On a GPU larger than 6 GB, set `export MMLLM_ADS_VRAM_GB=6` to cap PyTorch at the thesis budget.
 
@@ -124,7 +125,7 @@ tests/             CPU-only unit tests:  python -m unittest discover -s tests
 ## 6. What has been verified without a GPU
 
 No packages were installed and no data was downloaded while writing this repo. The following was checked offline:
-* 31 CPU unit tests (`python -m unittest discover -s tests`; one skips without torch). The training loop's bookkeeping (loss log, multi-turn examples, resume) runs against torch stand-ins. The Wilson CIs reproduce the thesis's intervals exactly, and the seeded split gives 13,112 / 3,278.
+* 36 CPU unit tests (`python -m unittest discover -s tests`; one skips without torch). The training loop's bookkeeping (loss log, multi-turn examples, resume) runs against torch stand-ins. The Wilson CIs reproduce the thesis's intervals exactly, and the seeded split gives 13,112 / 3,278.
 * The BDD-X split, categories and MCQ builder were run on SafeAuto's real 16,390 annotations. Result: 13,112 / 3,278; every test item has 4 distinct same-category options; answer letters are balanced (A 809, B 853, C 813, D 803).
 * The DriveLM loader and scorer were run on SafeAuto's real answer files: 685 / 799 key-frames, behaviour-question text identical to SafeAuto's, and a perfect predictor scores 685/685.
 * The DeepSeek-VL chat template is byte-identical to upstream `get_prompt()`.
