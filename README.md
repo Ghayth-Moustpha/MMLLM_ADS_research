@@ -108,7 +108,7 @@ Most of these can be changed with CLI flags (`--help` on each module); weight de
 ```bash
 bash scripts/download_datasets.sh --check | --list | <name ...>
 ```
-Downloads resume: rerun the same command after an interruption. For the gated set, put `HF_TOKEN` in `.env` (see `.env.example`).
+Downloads resume: rerun the same command after an interruption. For the gated set, put `HF_TOKEN` in `.env` (see `.env.example`). `--check` with no names skips gated sets when no token is found, so it exits 0 when everything the thesis needs is reachable.
 
 ## 5. Layout
 

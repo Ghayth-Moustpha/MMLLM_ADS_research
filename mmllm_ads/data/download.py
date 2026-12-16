@@ -236,8 +236,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     names = list(DEFAULT_SET) if a.all else a.datasets
-    if a.check and not names:
-        names = list(DATASETS)
+    token = resolve_token(a.token)
+    if a.check and not names:  # all datasets; gated ones only when a token is available
+        names = [k for k, d in DATASETS.items() if token or not d.gated]
+        skipped = [k for k, d in DATASETS.items() if d.gated and not token]
+        if skipped:
+            print(f"(skipping gated {', '.join(skipped)}: no HF token; pass it by name to check anyway)")
     if not names:
         p.print_help()
         return 1
@@ -245,7 +249,6 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         p.error(f"unknown dataset(s): {unknown}; choose from {list(DATASETS)}")
 
-    token = resolve_token(a.token)
     if a.check:
         results = [check_dataset(DATASETS[n], token) for n in names]
         return 0 if all(results) else 2

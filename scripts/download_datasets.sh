@@ -2,7 +2,7 @@
 # Download thesis datasets into .data/ (git-ignored). Resumable: just rerun.
 #   bash scripts/download_datasets.sh                 # gtsrb + bddx + drivelm (default set)
 #   bash scripts/download_datasets.sh gtsrb           # a single dataset
-#   bash scripts/download_datasets.sh --check         # reachability check, no download
+#   bash scripts/download_datasets.sh --check         # reachability check, no download (gated sets only with a token)
 #   HF_TOKEN=hf_xxx bash scripts/download_datasets.sh drivelm-official   # gated
 set -euo pipefail
 cd "$(dirname "$0")/.."
