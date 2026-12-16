@@ -75,8 +75,8 @@ _NORM_NAMES = [_norm(n) for n in CLASS_NAMES]
 # keyword aliases, most specific first (lenient matching for free-form zero-shot answers).
 # match_lenient runs _ALIASES[:6] before the speed-number check: widen regexes, do not insert rows.
 _ALIASES: list[tuple[str, int]] = [
-    (r"end of no (passing|overtaking).*(3.5|truck|lorr|heavy)", 42),
-    (r"end of no (passing|overtaking)", 41),
+    (r"end of (the )?no (passing|overtaking).*(3.5|truck|lorr|heavy)", 42),
+    (r"end of (the )?no (passing|overtaking)", 41),
     (r"end of (all )?(speed|restriction).*(passing|limits)|end of all (restrictions|limits)", 32),
     (r"end of speed limit|end of .*80", 6),
     (r"no (passing|overtaking).*(3.5|truck|lorr|heavy)", 10),
@@ -112,6 +112,20 @@ _ALIASES: list[tuple[str, int]] = [
     (r"intersection|crossroad", 11),
     (r"\bcaution\b", 18),  # not 'danger/warning': every triangle sign is a warning sign
 ]
+_ALIAS_PAT = {cls: pat for pat, cls in reversed(_ALIASES)}  # first (most specific) row per class
+
+# A strict hit on a generic name ('no passing', 'no vehicles', 'turn right ahead') can sit
+# inside a phrase that names a more specific sibling ('no passing for trucks' -> 10).
+# match_lenient re-checks these siblings, in order, before returning the strict hit.
+_REFINE_PAT = {
+    42: _ALIAS_PAT[42],
+    41: _ALIAS_PAT[41],
+    10: _ALIAS_PAT[10],
+    16: r"no vehicles.*(3.5|truck|lorr|heavy)|" + _ALIAS_PAT[16],
+    36: _ALIAS_PAT[36],
+    37: _ALIAS_PAT[37],
+}
+_REFINE = {9: (42, 41, 10), 41: (42,), 15: (16,), 33: (36,), 34: (37,)}
 _SPEED = {20: 0, 30: 1, 50: 2, 60: 3, 70: 4, 80: 5, 100: 7, 120: 8}
 
 
@@ -130,9 +144,12 @@ def match_strict(answer: str) -> int | None:
 
 def match_lenient(answer: str) -> int | None:
     hit = match_strict(answer)
-    if hit is not None:
-        return hit
     a = _norm(answer)
+    if hit is not None:
+        for cls in _REFINE.get(hit, ()):
+            if re.search(_REFINE_PAT[cls], a):
+                return cls
+        return hit
     for pat, cls in _ALIASES[:6]:  # "end of ..." patterns must win over plain speed numbers
         if re.search(pat, a):
             return cls
