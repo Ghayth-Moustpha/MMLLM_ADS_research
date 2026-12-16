@@ -116,20 +116,26 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
         print(f"[resume] no {state_f}, starting from scratch", flush=True)
     done = bool(cfg.max_steps and update >= cfg.max_steps)  # resumed a run that already hit max_steps
 
+    def _log(epoch: int, **extra) -> None:
+        """Append the running mean since the last record to the history and reset it."""
+        nonlocal run_loss, run_acc, run_n
+        rec = {"epoch": epoch, "update": update, "step": step,
+               "loss": run_loss / run_n, "acc": run_acc / run_n,
+               "lr": sched.get_last_lr()[0], "elapsed_s": time.time() - t0, **extra}
+        if torch.cuda.is_available():
+            rec["peak_vram_gb"] = torch.cuda.max_memory_allocated() / 1024**3
+        history.append(rec)
+        print(rec, flush=True)
+        run_loss = run_acc = run_n = 0.0
+
     def _after_update(epoch: int) -> bool:
-        """Count one optimizer update, log it every log_every; True once max_steps is reached.
+        """Count one optimizer update, log it at update 1 (the thesis's start-of-training point,
+        L8110-8123) and every log_every; True once max_steps is reached.
         Shared by full windows and the epoch-end flush of a partial window."""
-        nonlocal update, run_loss, run_acc, run_n
+        nonlocal update
         update += 1
-        if update % cfg.log_every == 0 and run_n:
-            rec = {"epoch": epoch, "update": update, "step": step,
-                   "loss": run_loss / run_n, "acc": run_acc / run_n,
-                   "lr": sched.get_last_lr()[0], "elapsed_s": time.time() - t0}
-            if torch.cuda.is_available():
-                rec["peak_vram_gb"] = torch.cuda.max_memory_allocated() / 1024**3
-            history.append(rec)
-            print(rec, flush=True)
-            run_loss = run_acc = run_n = 0.0
+        if (update == 1 or update % cfg.log_every == 0) and run_n:
+            _log(epoch)
         return bool(cfg.max_steps and update >= cfg.max_steps)
 
     for epoch in range(start_epoch, start_epoch if done else cfg.epochs):
@@ -169,6 +175,8 @@ def train(vlm: VLM, examples_for_epoch: Callable[[int], Iterable[Example]], n_ex
             sched.step()
             win = 0
             done = _after_update(epoch)  # same logging / max_steps cap as a full window
+        if run_n:  # end-of-epoch running mean, so each epoch's last record is its end point
+            _log(epoch, epoch_end=True)
         model.save_pretrained(out / f"epoch{epoch + 1}")
         torch.save({"opt": opt.state_dict(), "sched": sched.state_dict(), "scaler": scaler.state_dict(),
                     "epoch": epoch + 1, "step": step, "update": update, "history": history,
