@@ -210,5 +210,35 @@ class BddxLimitedPrepare(unittest.TestCase):  # finding SRD-1
                 self.assertEqual(seen["a"].max_new_tokens, want, (cmd, argv))
 
 
+class DownloadCheckSkipsGated(unittest.TestCase):  # finding SRD-R2-2
+    def test_check_without_token(self):
+        stubs = {}
+        for mod in ("requests", "tqdm"):  # stand-ins when not installed (no network is used)
+            try:
+                importlib.import_module(mod)
+            except ImportError:
+                stub = types.ModuleType(mod)
+                stub.tqdm = lambda *a, **k: None
+                stubs[mod] = stub
+        with mock.patch.dict(sys.modules, stubs):
+            sys.modules.pop("mmllm_ads.data.download", None)
+            from mmllm_ads.data import download as D
+        self.addCleanup(lambda: sys.modules.pop("mmllm_ads.data.download", None))
+        checked = []
+        fake_check = lambda ds, token: checked.append(ds.name) or True
+        with mock.patch.object(D, "check_dataset", fake_check), \
+                mock.patch.object(D, "resolve_token", lambda t: None):
+            self.assertEqual(D.main(["--check"]), 0)
+        gated = [k for k, d in D.DATASETS.items() if d.gated]
+        self.assertTrue(gated)
+        self.assertFalse(set(gated) & set(checked))
+        self.assertTrue(set(D.DEFAULT_SET) <= set(checked))
+        checked.clear()
+        with mock.patch.object(D, "check_dataset", fake_check), \
+                mock.patch.object(D, "resolve_token", lambda t: "tok"):
+            D.main(["--check"])
+        self.assertEqual(sorted(checked), sorted(D.DATASETS))
+
+
 if __name__ == "__main__":
     unittest.main()
