@@ -50,5 +50,20 @@ class GtsrbBareSpeedNumberIsFallback(unittest.TestCase):  # finding XC-R3-2
         self.assertIsNone(G.match_lenient("The sign has 80 dots."))
 
 
+class GtsrbDangerousCurveNotDoubleCurve(unittest.TestCase):  # finding XC-R3-3
+    def test_dangerous_curve_paraphrases(self):
+        cases = {
+            "The sign warns drivers of a dangerous curve on the left.": 19,
+            "The sign warns drivers of a dangerous curve on the right.": 20,
+            "This is a dangerous curve sign. The curve bends to the left.": 19,
+            "Warning: dangerous curve ahead, curving left.": 19,
+            "Double curve ahead.": 21,
+            "An S-curve ahead.": 21,
+            "The road has an S curve.": 21,
+        }
+        for text, cls in cases.items():
+            self.assertEqual(G.match_lenient(text), cls, text)
+
+
 if __name__ == "__main__":
     unittest.main()
