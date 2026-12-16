@@ -90,7 +90,7 @@ _ALIASES: list[tuple[str, int]] = [
     (r"\bstop\b", 14),
     (r"no entry|do not enter|wrong way", 17),
     (r"no vehicles|closed to (all )?vehicles", 15),
-    (r"double curve|winding|s curve|series of curves", 21),
+    (r"double curve|winding|\bs ?curve|series of curves", 21),
     (r"curve.*left|left curve|bend.*left", 19),
     (r"curve.*right|right curve|bend.*right", 20),
     (r"bump|uneven", 22),
