@@ -47,5 +47,18 @@ class TrainRowEpochEndsAndParams(unittest.TestCase):  # gap GC-R4-1 (thesis L788
         self.assertNotIn("trainable", row)
 
 
+class OpenEndedBleu23(unittest.TestCase):  # gap BDDX-COV-1 (thesis ~L9336-9364, Table 12)
+    M = {"BLEU-1": 25.18, "BLEU-2": 20.52, "BLEU-3": 19.36, "BLEU-4": 18.98, "ROUGE-L": 26.36, "METEOR": 21.16}
+
+    def test_row(self):
+        out = _summary({"results/bddx/open_why_2f_rag/metrics.json": self.M})
+        row = "B1 25.18 B2 20.52 B3 19.36 B4 18.98 R-L 26.36 M 21.16"
+        self.assertIn(f"| bddx | open_why_2f_rag | {row} | {row} |", out)
+
+    def test_old_metrics_without_b23(self):
+        m = {k: v for k, v in self.M.items() if k not in ("BLEU-2", "BLEU-3")}
+        self.assertEqual(R._fmt(m), "B1 25.18 B4 18.98 R-L 26.36 M 21.16")
+
+
 if __name__ == "__main__":
     unittest.main()

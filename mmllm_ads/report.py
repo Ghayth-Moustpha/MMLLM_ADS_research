@@ -28,7 +28,7 @@ THESIS = {
     ("bddx", "open_p_best_native_1f"): "B1 15.47 R-L 16.36 M 12.38",
     ("bddx", "open_why_1f"): "B1 19.94 R-L 20.33 M 16.38",
     ("bddx", "open_why_2f"): "B1 20.75 R-L 20.98 M 17.17",
-    ("bddx", "open_why_2f_rag"): "B1 25.18 B4 18.98 R-L 26.36 M 21.16",
+    ("bddx", "open_why_2f_rag"): "B1 25.18 B2 20.52 B3 19.36 B4 18.98 R-L 26.36 M 21.16",
     ("drivelm", "zeroshot"): "very low",
     ("drivelm", "qlora_language_only"): "~0.26 behaviour acc",
 }
@@ -70,7 +70,8 @@ def _fmt(m: dict) -> str:
     elif "behavior_safeauto" in m:
         parts += [f"Beh {acc(m['behavior_safeauto'])}", f"strict {100 * m['behavior_strict']['accuracy']:.1f}%"]
     elif "BLEU-1" in m:
-        parts += [f"B1 {m['BLEU-1']:.2f} B4 {m['BLEU-4']:.2f} R-L {m['ROUGE-L']:.2f} M {m['METEOR']:.2f}"]
+        b23 = "".join(f" B{n} {m[f'BLEU-{n}']:.2f}" for n in (2, 3) if m.get(f"BLEU-{n}") is not None)
+        parts += [f"B1 {m['BLEU-1']:.2f}{b23} B4 {m['BLEU-4']:.2f} R-L {m['ROUGE-L']:.2f} M {m['METEOR']:.2f}"]
     elif "accuracy" in m:
         parts.append(acc(m))
         if "macro_f1" in m:
