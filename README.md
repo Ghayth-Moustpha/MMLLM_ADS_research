@@ -37,7 +37,7 @@ bash scripts/exp3_drivelm.sh
 python -m mmllm_ads.report
 ```
 
-Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adapters are saved to `checkpoints/`.
+Each run writes `results/<exp>/<setting>/{metrics.json,predictions.jsonl}`. Adapters are saved to `checkpoints/`. `SUMMARY.md` also lists the chance levels the thesis states (GTSRB 1/43, BDD-X-MCQ and DriveLM 25%) and the Table 10 random-guess row.
 
 The experiment scripts are idempotent: a step is skipped when its `metrics.json` (or `checkpoints/<exp>_qlora/final/`) already exists, and training runs with `--resume`, which continues after the last completed epoch (`checkpoints/<exp>_qlora/{epochN/,state.pt}`). After a crash, just rerun the same script. Delete a result directory to recompute it.
 

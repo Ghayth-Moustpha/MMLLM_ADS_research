@@ -33,6 +33,9 @@ THESIS = {
     ("drivelm", "qlora_language_only"): "~0.26 behaviour acc",
 }
 
+# chance level per experiment (thesis L7735-7744; Table 10 row "random guess 25.0")
+CHANCE = {"gtsrb": 1 / 43, "bddx": 0.25, "drivelm": 0.25}
+
 # training cost (thesis: GTSRB L8065-8073, BDD-X ~L8890-8905, DriveLM ~L9639)
 THESIS_TRAIN = {
     "gtsrb": "19.5 h, ~5.4 GB peak; loss 2.47->0.010, acc 0.728->0.997",
@@ -131,6 +134,9 @@ def main():
     for f in sorted(CHECKPOINTS.glob("*_qlora/train_log.json")):
         exp = f.parent.name[: -len("_qlora")]
         lines.append(f"| {exp} | train | {_fmt_train(json.loads(f.read_text()))} | {THESIS_TRAIN.get(exp, '')} |")
+    lines.append(f"| bddx | random_guess | {100 * CHANCE['bddx']:.1f}% (chance) | 25.0 |")
+    lines += ["", f"Chance levels: GTSRB {100 * CHANCE['gtsrb']:.1f}% (1/43), BDD-X-MCQ {100 * CHANCE['bddx']:.0f}%, "
+                  f"DriveLM behaviour {100 * CHANCE['drivelm']:.0f}%"]
     ratios = _gtsrb_ratios(gtsrb)
     if ratios:
         lines += ["", ratios]
