@@ -3,7 +3,14 @@
     python -m unittest discover -s tests -v
 """
 
+import importlib
+import sys
+import tempfile
+import types
 import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
 
 
 class GtsrbRefinementAnchoredToStrictHit(unittest.TestCase):  # findings XC-1, TD-R1-1
@@ -35,6 +42,51 @@ class GtsrbRefinementAnchoredToStrictHit(unittest.TestCase):  # findings XC-1, T
                  "No vehicles over 3.5 tonnes. Trucks may not enter.": 16}
         for text, cls in cases.items():
             self.assertEqual(G.match_lenient(text), cls, text)
+
+
+class DownloadNoExtractNotStamped(unittest.TestCase):  # finding DATA-TRACE-1
+    def setUp(self):
+        stubs = {}
+        for mod in ("requests", "tqdm"):  # stand-ins when not installed (no network is used)
+            try:
+                importlib.import_module(mod)
+            except ImportError:
+                stub = types.ModuleType(mod)
+                stub.tqdm = lambda *a, **k: None
+                stubs[mod] = stub
+        with mock.patch.dict(sys.modules, stubs):
+            sys.modules.pop("mmllm_ads.data.download", None)
+            from mmllm_ads.data import download as D
+        self.addCleanup(lambda: sys.modules.pop("mmllm_ads.data.download", None))
+        self.D = D
+
+    def test_no_extract_then_extract(self):
+        from mmllm_ads.data.registry import Dataset, RemoteFile
+        D = self.D
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ds = Dataset(name="toy", level="t", description="", files=(
+                RemoteFile("pack.zip", 10, url="http://example.invalid/pack.zip"),
+                RemoteFile("ann.json", 2, url="http://example.invalid/ann.json", extract=False)))
+            (root / "toy").mkdir()
+
+            def fake_http(rf, out):
+                if rf.filename == "pack.zip":
+                    with zipfile.ZipFile(out, "w") as zf:
+                        zf.writestr("Final_Training/x.txt", "x")
+                else:
+                    out.write_text("{}")
+
+            with mock.patch.object(D, "http_download", fake_http) as _:
+                D.download_dataset(ds, root, None, extract=False, keep=False)
+                self.assertFalse((root / "toy/.done/pack.zip").exists())
+                self.assertTrue((root / "toy/.done/ann.json").exists())
+                self.assertTrue((root / "toy/pack.zip").exists())
+                with mock.patch.object(D, "http_download", side_effect=AssertionError("re-download")):
+                    D.download_dataset(ds, root, None, extract=True, keep=False)
+            self.assertTrue((root / "toy/Final_Training/x.txt").exists())
+            self.assertTrue((root / "toy/.done/pack.zip").exists())
+            self.assertFalse((root / "toy/pack.zip").exists())
 
 
 if __name__ == "__main__":

@@ -8,7 +8,8 @@ Usage (from repo root):
     python -m mmllm_ads.data.download drivelm-official   # gated, needs HF_TOKEN
 
 Downloads resume after interruption (Ctrl-C and rerun). Finished items are marked
-with a `.done/<file>` stamp and skipped on reruns.
+with a `.done/<file>` stamp and skipped on reruns. With --no-extract, archives are
+not stamped, so a later normal run extracts them without downloading again.
 
 HF token lookup order: --token, $HF_TOKEN, .env (HF_TOKEN=...), `hf auth login` cache.
 """
@@ -186,8 +187,12 @@ def download_dataset(ds: Dataset, root: Path, token: str | None, extract: bool, 
             safe_extract(out, dest)
             if not keep:
                 out.unlink()
-        stamp.touch()
-    print(f"  ✔ {ds.name} ready in {dest}")
+        if extract or not rf.extract:
+            stamp.touch()  # a packed archive is not 'done': a later run extracts it
+    if extract:
+        print(f"  ✔ {ds.name} ready in {dest}")
+    else:
+        print(f"  ✔ {ds.name} downloaded (archives not extracted) in {dest}")
 
 
 def check_dataset(ds: Dataset, token: str | None) -> bool:
