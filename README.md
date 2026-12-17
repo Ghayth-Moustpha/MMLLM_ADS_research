@@ -1,9 +1,16 @@
 # MMLLM_ADS_research
 
-Reproduction code for the thesis **"How far can a lightweight, general-purpose MLLM
+This repository evaluates **DeepSeek-VL-1.3B** as a lightweight multimodal model for
+automated-driving decision support under a 6 GB VRAM budget. It implements three experiments:
+GTSRB traffic-sign recognition, BDD-X action interpretation with LightRAG-Driver, and DriveLM
+nuScenes Graph VQA. The code covers dataset downloads and preparation, training, inference,
+evaluation, and report generation.
+
+The experiments reproduce the thesis **"How far can a lightweight, general-purpose MLLM
 (DeepSeek-VL-1.3B) support decision-making in Automated Driving Systems under a 6 GB VRAM
-budget?"** The structure follows [SafeAuto](https://github.com/AI-secure/SafeAuto) (ICML 2025),
-whose BDD-X / DriveLM releases and evaluation protocol the thesis reuses.
+budget?"** The project uses [SafeAuto](https://github.com/AI-secure/SafeAuto) (ICML 2025) BDD-X
+and DriveLM releases and evaluation protocols where applicable. This is research reproduction
+code, not a safety-certified or production-ready driving system.
 
 | Level | Experiment | Data | Reference | Thesis headline |
 |---|---|---|---|---|
